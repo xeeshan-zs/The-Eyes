@@ -1,0 +1,184 @@
+{
+  "base_sha256": "d6a90c333c4e925893e5b6deb0ff58a10f3bd2775568cbc65486bfc6748f041f",
+  "portrait_sha256": "f0924cfabf32e58afe850df52497000fab2d99d1471c6be3bc7a983a3dbbe690",
+  "portrait_weight": 0.4,
+  "linear_svm_tree_weights": [
+    1,
+    1,
+    1
+  ],
+  "validation_loss": 0.45972980191951235,
+  "tests": [
+    {
+      "name": "Faces in scenes, original files",
+      "description": "Test images from the public scene dataset where the detector found a face.",
+      "scores": {
+        "count": 145,
+        "accuracy": 0.9241379310344827,
+        "auc": 0.9608348968105065,
+        "real_correct": 36,
+        "real_flagged": 5,
+        "ai_missed": 6,
+        "ai_correct": 98,
+        "real_false_positive_rate": 0.12195121951219512,
+        "ai_recall": 0.9423076923076923
+      },
+      "previous": {
+        "count": 145,
+        "accuracy": 0.9241379310344827,
+        "auc": 0.9676360225140713,
+        "real_correct": 36,
+        "real_flagged": 5,
+        "ai_missed": 6,
+        "ai_correct": 98,
+        "real_false_positive_rate": 0.12195121951219512,
+        "ai_recall": 0.9423076923076923
+      }
+    },
+    {
+      "name": "Faces in scenes, JPEG compressed",
+      "description": "Test images from the public scene dataset where the detector found a face.",
+      "scores": {
+        "count": 138,
+        "accuracy": 0.9202898550724637,
+        "auc": 0.9538265306122449,
+        "real_correct": 35,
+        "real_flagged": 5,
+        "ai_missed": 6,
+        "ai_correct": 92,
+        "real_false_positive_rate": 0.125,
+        "ai_recall": 0.9387755102040817
+      },
+      "previous": {
+        "count": 138,
+        "accuracy": 0.9202898550724637,
+        "auc": 0.9647959183673469,
+        "real_correct": 35,
+        "real_flagged": 5,
+        "ai_missed": 6,
+        "ai_correct": 92,
+        "real_false_positive_rate": 0.125,
+        "ai_recall": 0.9387755102040817
+      }
+    },
+    {
+      "name": "Faces in scenes, shrunk and compressed",
+      "description": "Test images from the public scene dataset where the detector found a face.",
+      "scores": {
+        "count": 115,
+        "accuracy": 0.8956521739130435,
+        "auc": 0.9450681635926224,
+        "real_correct": 23,
+        "real_flagged": 6,
+        "ai_missed": 6,
+        "ai_correct": 80,
+        "real_false_positive_rate": 0.20689655172413793,
+        "ai_recall": 0.9302325581395349
+      },
+      "previous": {
+        "count": 115,
+        "accuracy": 0.9043478260869565,
+        "auc": 0.945870088211708,
+        "real_correct": 23,
+        "real_flagged": 6,
+        "ai_missed": 5,
+        "ai_correct": 81,
+        "real_false_positive_rate": 0.20689655172413793,
+        "ai_recall": 0.9418604651162791
+      }
+    },
+    {
+      "name": "Studio portraits, original files",
+      "description": "CelebA-HQ photos against FLUX.1 and SDXL portraits, where the detector found a face. Half the AI portraits come from FLUX.1 Pro, which was kept out of training.",
+      "scores": {
+        "count": 345,
+        "accuracy": 0.9130434782608695,
+        "auc": 0.9956098230209907,
+        "real_correct": 168,
+        "real_flagged": 29,
+        "ai_missed": 1,
+        "ai_correct": 147,
+        "real_false_positive_rate": 0.14720812182741116,
+        "ai_recall": 0.9932432432432432
+      },
+      "previous": {
+        "count": 345,
+        "accuracy": 0.6550724637681159,
+        "auc": 0.8750857456441214,
+        "real_correct": 87,
+        "real_flagged": 110,
+        "ai_missed": 9,
+        "ai_correct": 139,
+        "real_false_positive_rate": 0.5583756345177665,
+        "ai_recall": 0.9391891891891891
+      },
+      "held_out_pro": {
+        "count": 72,
+        "previous_correct": 69,
+        "updated_correct": 72
+      }
+    },
+    {
+      "name": "Studio portraits, JPEG compressed",
+      "description": "CelebA-HQ photos against FLUX.1 and SDXL portraits, where the detector found a face. Half the AI portraits come from FLUX.1 Pro, which was kept out of training.",
+      "scores": {
+        "count": 345,
+        "accuracy": 0.9043478260869565,
+        "auc": 0.9935862258197283,
+        "real_correct": 165,
+        "real_flagged": 32,
+        "ai_missed": 1,
+        "ai_correct": 147,
+        "real_false_positive_rate": 0.16243654822335024,
+        "ai_recall": 0.9932432432432432
+      },
+      "previous": {
+        "count": 345,
+        "accuracy": 0.672463768115942,
+        "auc": 0.9115104952668405,
+        "real_correct": 88,
+        "real_flagged": 109,
+        "ai_missed": 4,
+        "ai_correct": 144,
+        "real_false_positive_rate": 0.5532994923857868,
+        "ai_recall": 0.972972972972973
+      },
+      "held_out_pro": {
+        "count": 71,
+        "previous_correct": 71,
+        "updated_correct": 71
+      }
+    },
+    {
+      "name": "Studio portraits, shrunk and compressed",
+      "description": "CelebA-HQ photos against FLUX.1 and SDXL portraits, where the detector found a face. Half the AI portraits come from FLUX.1 Pro, which was kept out of training.",
+      "scores": {
+        "count": 338,
+        "accuracy": 0.9378698224852071,
+        "auc": 0.9983472262144295,
+        "real_correct": 175,
+        "real_flagged": 21,
+        "ai_missed": 0,
+        "ai_correct": 142,
+        "real_false_positive_rate": 0.10714285714285714,
+        "ai_recall": 1.0
+      },
+      "previous": {
+        "count": 338,
+        "accuracy": 0.7130177514792899,
+        "auc": 0.9706453003736706,
+        "real_correct": 100,
+        "real_flagged": 96,
+        "ai_missed": 1,
+        "ai_correct": 141,
+        "real_false_positive_rate": 0.4897959183673469,
+        "ai_recall": 0.9929577464788732
+      },
+      "held_out_pro": {
+        "count": 68,
+        "previous_correct": 68,
+        "updated_correct": 68
+      }
+    }
+  ]
+}

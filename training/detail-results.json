@@ -1,0 +1,237 @@
+{
+  "model_sha256": {
+    "previous": "e5c2b94d2996570dcdcd2178568da93c733028c10054857e8514fbcb390205b9",
+    "retrained": "d6a90c333c4e925893e5b6deb0ff58a10f3bd2775568cbc65486bfc6748f041f"
+  },
+  "threshold": 0.5,
+  "cohorts": {
+    "public_scenes/common_jpeg256": {
+      "previous": {
+        "count": 1000,
+        "accuracy": 0.7,
+        "auc": 0.807196,
+        "real_correct": 269,
+        "real_flagged": 231,
+        "ai_missed": 69,
+        "ai_correct": 431,
+        "real_false_positive_rate": 0.462,
+        "ai_recall": 0.862
+      },
+      "retrained": {
+        "count": 1000,
+        "accuracy": 0.7,
+        "auc": 0.807196,
+        "real_correct": 269,
+        "real_flagged": 231,
+        "ai_missed": 69,
+        "ai_correct": 431,
+        "real_false_positive_rate": 0.462,
+        "ai_recall": 0.862
+      }
+    },
+    "public_scenes/half_size": {
+      "previous": {
+        "count": 1000,
+        "accuracy": 0.836,
+        "auc": 0.912472,
+        "real_correct": 413,
+        "real_flagged": 87,
+        "ai_missed": 77,
+        "ai_correct": 423,
+        "real_false_positive_rate": 0.174,
+        "ai_recall": 0.846
+      },
+      "retrained": {
+        "count": 1000,
+        "accuracy": 0.855,
+        "auc": 0.9203840000000001,
+        "real_correct": 414,
+        "real_flagged": 86,
+        "ai_missed": 59,
+        "ai_correct": 441,
+        "real_false_positive_rate": 0.172,
+        "ai_recall": 0.882
+      }
+    },
+    "public_scenes/jpeg70": {
+      "previous": {
+        "count": 1000,
+        "accuracy": 0.838,
+        "auc": 0.90718,
+        "real_correct": 422,
+        "real_flagged": 78,
+        "ai_missed": 84,
+        "ai_correct": 416,
+        "real_false_positive_rate": 0.156,
+        "ai_recall": 0.832
+      },
+      "retrained": {
+        "count": 1000,
+        "accuracy": 0.864,
+        "auc": 0.935828,
+        "real_correct": 442,
+        "real_flagged": 58,
+        "ai_missed": 78,
+        "ai_correct": 422,
+        "real_false_positive_rate": 0.116,
+        "ai_recall": 0.844
+      }
+    },
+    "public_scenes/original": {
+      "previous": {
+        "count": 1000,
+        "accuracy": 0.839,
+        "auc": 0.9126240000000001,
+        "real_correct": 412,
+        "real_flagged": 88,
+        "ai_missed": 73,
+        "ai_correct": 427,
+        "real_false_positive_rate": 0.176,
+        "ai_recall": 0.854
+      },
+      "retrained": {
+        "count": 1000,
+        "accuracy": 0.875,
+        "auc": 0.949248,
+        "real_correct": 437,
+        "real_flagged": 63,
+        "ai_missed": 62,
+        "ai_correct": 438,
+        "real_false_positive_rate": 0.126,
+        "ai_recall": 0.876
+      }
+    },
+    "fresh/original": {
+      "previous": {
+        "count": 2000,
+        "accuracy": 0.722,
+        "auc": 0.786567,
+        "real_correct": 683,
+        "real_flagged": 317,
+        "ai_missed": 239,
+        "ai_correct": 761,
+        "real_false_positive_rate": 0.317,
+        "ai_recall": 0.761
+      },
+      "retrained": {
+        "count": 2000,
+        "accuracy": 0.722,
+        "auc": 0.786567,
+        "real_correct": 683,
+        "real_flagged": 317,
+        "ai_missed": 239,
+        "ai_correct": 761,
+        "real_false_positive_rate": 0.317,
+        "ai_recall": 0.761
+      }
+    },
+    "reference/half_size": {
+      "previous": {
+        "count": 200,
+        "accuracy": 0.66,
+        "auc": 0.7238,
+        "real_correct": 53,
+        "real_flagged": 47,
+        "ai_missed": 21,
+        "ai_correct": 79,
+        "real_false_positive_rate": 0.47,
+        "ai_recall": 0.79
+      },
+      "retrained": {
+        "count": 200,
+        "accuracy": 0.66,
+        "auc": 0.7238,
+        "real_correct": 53,
+        "real_flagged": 47,
+        "ai_missed": 21,
+        "ai_correct": 79,
+        "real_false_positive_rate": 0.47,
+        "ai_recall": 0.79
+      }
+    },
+    "reference/jpeg70": {
+      "previous": {
+        "count": 200,
+        "accuracy": 0.645,
+        "auc": 0.7382,
+        "real_correct": 48,
+        "real_flagged": 52,
+        "ai_missed": 19,
+        "ai_correct": 81,
+        "real_false_positive_rate": 0.52,
+        "ai_recall": 0.81
+      },
+      "retrained": {
+        "count": 200,
+        "accuracy": 0.645,
+        "auc": 0.7382,
+        "real_correct": 48,
+        "real_flagged": 52,
+        "ai_missed": 19,
+        "ai_correct": 81,
+        "real_false_positive_rate": 0.52,
+        "ai_recall": 0.81
+      }
+    },
+    "reference/original": {
+      "previous": {
+        "count": 2000,
+        "accuracy": 0.716,
+        "auc": 0.77786,
+        "real_correct": 677,
+        "real_flagged": 323,
+        "ai_missed": 245,
+        "ai_correct": 755,
+        "real_false_positive_rate": 0.323,
+        "ai_recall": 0.755
+      },
+      "retrained": {
+        "count": 2000,
+        "accuracy": 0.716,
+        "auc": 0.77786,
+        "real_correct": 677,
+        "real_flagged": 323,
+        "ai_missed": 245,
+        "ai_correct": 755,
+        "real_false_positive_rate": 0.323,
+        "ai_recall": 0.755
+      }
+    },
+    "pooled/original": {
+      "previous": {
+        "count": 5000,
+        "accuracy": 0.743,
+        "auc": 0.8140191999999999,
+        "real_correct": 1772,
+        "real_flagged": 728,
+        "ai_missed": 557,
+        "ai_correct": 1943,
+        "real_false_positive_rate": 0.2912,
+        "ai_recall": 0.7772
+      },
+      "retrained": {
+        "count": 5000,
+        "accuracy": 0.7502,
+        "auc": 0.8245284800000001,
+        "real_correct": 1797,
+        "real_flagged": 703,
+        "ai_missed": 546,
+        "ai_correct": 1954,
+        "real_false_positive_rate": 0.2812,
+        "ai_recall": 0.7816
+      }
+    }
+  },
+  "independent_real_photos": {
+    "previous": {
+      "count": 100,
+      "real_flagged": 34,
+      "real_false_positive_rate": 0.34
+    },
+    "retrained": {
+      "count": 100,
+      "real_flagged": 24,
+      "real_false_positive_rate": 0.24
+    }
+  }
+}

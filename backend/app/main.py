@@ -7,6 +7,7 @@ Endpoints:
 """
 
 import hashlib
+import json
 import os
 import io
 import time
@@ -36,11 +37,14 @@ for p in _env_paths:
 
 from .feature_extractor import (
     FEATURE_VERSION,
+    DETAIL_VERSION,
     LEGACY_FEATURE_VERSION,
     generate_fft_spectrum_image,
+    select_detector,
     extract_fingerprint,
     compute_spectral_diagnostics,
 )
+from . import portrait
 from .sightengine_service import check_image_with_sightengine
 
 warnings.filterwarnings("ignore", category=UserWarning, module="sklearn")
@@ -50,6 +54,8 @@ logger = logging.getLogger("ai_detector.backend")
 
 MODEL_STATE: Dict[str, Any] = {
     "model": None,
+    "portrait": None,
+    "portrait_sha256": None,
     "model_name": None,
     "classes": None,
     "feature_version": None,
@@ -76,7 +82,7 @@ def load_detector_model():
                     weights.seek(0)
                     loaded = joblib.load(weights)
                 version = getattr(loaded, "eyes_feature_version_", LEGACY_FEATURE_VERSION)
-                if version not in (FEATURE_VERSION, LEGACY_FEATURE_VERSION):
+                if version not in (DETAIL_VERSION, FEATURE_VERSION, LEGACY_FEATURE_VERSION):
                     raise ValueError(f"Unsupported feature version {version!r}")
                 expected = (40 if version == LEGACY_FEATURE_VERSION
                             else extract_fingerprint(Image.new("RGB", (8, 8)), version).size)
@@ -104,10 +110,24 @@ def load_detector_model():
     logger.warning("No compatible local classifier found.")
 
 
+def load_portrait_model():
+    MODEL_STATE.update(portrait=None, portrait_sha256=None)
+    path = Path(__file__).resolve().parents[1] / "portrait.pkl"
+    if path.exists():
+        model = joblib.load(path)
+        if model.eyes_base_sha256_ != MODEL_STATE["model_sha256"]:
+            logger.warning("Ignoring portrait weights trained for a different base detector.")
+            return
+        if model.eyes_feature_version_ != portrait.VERSION or list(model.classes_) != [0, 1]:
+            raise ValueError("Unexpected portrait classifier version or class order")
+        MODEL_STATE.update(portrait=model, portrait_sha256=hashlib.sha256(path.read_bytes()).hexdigest())
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     logger.info("Starting AI Detector backend...")
     load_detector_model()
+    load_portrait_model()
     yield
     logger.info("Stopping AI Detector backend...")
 
@@ -137,6 +157,8 @@ def root_index():
         "endpoints": {
             "predict": "POST /predict",
             "health": "GET /health",
+            "benchmark": "GET /benchmark",
+            "stability": "POST /stability",
             "documentation": "GET /docs"
         },
         "model_loaded": MODEL_STATE["model"] is not None,
@@ -153,13 +175,15 @@ def health_check():
         "model_sha256": MODEL_STATE["model_sha256"],
         "classes": MODEL_STATE["classes"],
         "inference_mode": "local",
+        "portrait_sha256": MODEL_STATE["portrait_sha256"],
         "sightengine_configured": bool(os.getenv("SIGHTENGINE_API_USER") and os.getenv("SIGHTENGINE_API_SECRET")),
     }
 
 
-def run_model_inference(features: np.ndarray) -> Optional[tuple[str, float]]:
+def run_model_inference(features: np.ndarray, model=None) -> Optional[tuple[str, float]]:
     """Run prediction on the feature vector expected by the loaded model."""
-    model = MODEL_STATE["model"]
+    if model is None:
+        model = MODEL_STATE["model"]
     if model is None:
         return None
 
@@ -200,23 +224,81 @@ def run_model_inference(features: np.ndarray) -> Optional[tuple[str, float]]:
         return None
 
 
+@app.get("/benchmark")
+def benchmark():
+    path = Path(__file__).resolve().parents[1] / "portrait-results.json"
+    if path.is_file():
+        scores = json.loads(path.read_text(encoding="utf8"))
+        if (scores["base_sha256"] == MODEL_STATE["model_sha256"] and
+                scores["portrait_sha256"] == MODEL_STATE["portrait_sha256"]):
+            return scores
+    raise HTTPException(status_code=404, detail="No benchmark for the loaded model.")
+
+
+def classify(image):
+    if MODEL_STATE["model"] is None:
+        raise HTTPException(status_code=503, detail="The image detector is unavailable.")
+    detector = select_detector(MODEL_STATE["model"], image.size)
+    version = getattr(detector, "eyes_feature_version_", LEGACY_FEATURE_VERSION)
+    features = extract_fingerprint(image, version)
+    result = run_model_inference(features, detector)
+    if result is None:
+        raise HTTPException(status_code=503, detail="The image detector is unavailable.")
+    specialist = MODEL_STATE["portrait"]
+    box = portrait.face_box(image) if specialist is not None else None
+    if box is not None:
+        x = portrait.portrait_features(image, box)
+        specific = float(specialist.predict_proba(x[None, :])[0, 1])
+        base = float(detector.predict_proba(features[None, :])[0, 1])
+        w = specialist.eyes_portrait_weight_
+        score = w * specific + (1 - w) * base
+        result = ("fake" if score >= .5 else "real", round(max(score, 1-score), 4))
+        version = portrait.VERSION
+    return {"prediction": result[0], "confidence": result[1], "feature_version": version}
+
+
+async def read_image(file):
+    if file.content_type and not file.content_type.startswith("image/"):
+        raise HTTPException(status_code=400, detail="Choose an image file.")
+    raw = await file.read(25 * 1024 * 1024 + 1)
+    if len(raw) > 25 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="File exceeds 25 MB.")
+    try:
+        image = Image.open(io.BytesIO(raw))
+        if image.width * image.height > 32_000_000:
+            raise HTTPException(status_code=413, detail="Image exceeds 32 megapixels.")
+        image.load()
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail="Invalid or empty image.") from exc
+    return image, raw
+
+
+@app.post("/stability")
+async def stability(file: UploadFile = File(...)):
+    """Re-run the local pipeline on two JPEG exports. Never forward these copies."""
+    image, _ = await read_image(file)
+    image = image.convert("RGB")
+    rows = []
+    for edge, quality in [(None, 78), (640, 72)]:
+        sample = image.copy()
+        if edge:
+            sample.thumbnail((edge, edge), Image.Resampling.LANCZOS)
+        stream = io.BytesIO()
+        sample.save(stream, "JPEG", quality=quality, subsampling=2)
+        with Image.open(io.BytesIO(stream.getvalue())) as copy:
+            rows.append({**classify(copy), "dimensions": copy.size, "quality": quality})
+    return {"rows": rows, "model_sha256": MODEL_STATE["model_sha256"],
+            "portrait_sha256": MODEL_STATE["portrait_sha256"]}
+
+
 @app.post("/predict")
 async def predict_image(file: UploadFile = File(...)):
     start_time = time.time()
 
-    if file.content_type and not file.content_type.startswith("image/"):
-        raise HTTPException(status_code=400, detail=f"File '{file.filename}' is not an image.")
-
     try:
-        image_bytes = await file.read()
-        if len(image_bytes) == 0:
-            raise HTTPException(status_code=400, detail="Uploaded file is empty.")
-
-        try:
-            image = Image.open(io.BytesIO(image_bytes))
-            image.load()
-        except Exception as e:
-            raise HTTPException(status_code=400, detail=f"Invalid image format: {e}")
+        image, image_bytes = await read_image(file)
 
         # 1. 2D FFT Spectrum Image (base64 PNG)
         fft_spectrum_base64 = generate_fft_spectrum_image(image)
@@ -225,16 +307,11 @@ async def predict_image(file: UploadFile = File(...)):
         diagnostics = compute_spectral_diagnostics(image)
 
         # 3. Use the same feature recipe that produced these weights.
-        local_result = None
-        if MODEL_STATE["model"] is not None:
-            features = extract_fingerprint(image, MODEL_STATE["feature_version"])
-            local_result = run_model_inference(features)
+        outcome = classify(image)
+        prediction, confidence = outcome["prediction"], outcome["confidence"]
+        used_portrait = outcome["feature_version"] == portrait.VERSION
 
-        if local_result is None:
-            raise HTTPException(status_code=503, detail="The image detector is unavailable.")
-        prediction, confidence = local_result
-
-        # 6. Optional Sightengine GenAI Benchmark
+        # 4. Optional Sightengine GenAI Benchmark
         sightengine_res = await check_image_with_sightengine(image_bytes, filename=file.filename or "image.jpg")
 
         api_confidence = sightengine_res["confidence"] if sightengine_res else None
@@ -245,14 +322,10 @@ async def predict_image(file: UploadFile = File(...)):
         return {
             "prediction": prediction,
             "confidence": confidence,
-            "ensemble": {"active_engine": "FOURIER_ONLY", "models_count": 1, "fallback_notice": None},
-            "local_model": {
-                "available": local_result is not None,
-                "feature_version": MODEL_STATE["feature_version"],
-                "model_sha256": MODEL_STATE["model_sha256"],
-                "prediction": local_result[0] if local_result else None,
-                "confidence": local_result[1] if local_result else None,
-            },
+            "ensemble": {"active_engine": "PORTRAIT_BLEND" if used_portrait else "FOURIER_ONLY",
+                         "models_count": 2 if used_portrait else 1, "fallback_notice": None},
+            "local_model": {**outcome, "available": True, "model_sha256": MODEL_STATE["model_sha256"],
+                            "portrait_sha256": MODEL_STATE["portrait_sha256"]},
             "fft_spectrum_image": fft_spectrum_base64,
             "diagnostics": diagnostics,
             "api_confidence": api_confidence,

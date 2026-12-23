@@ -62,7 +62,7 @@ The local classifier measures directional frequency energy, block cosine coeffic
 1. **2D Continuous Fourier Transform**: The grayscale spatial representation $f(x, y)$ is transformed into the frequency plane $F(u, v)$ with the zero-frequency DC component shifted to the center.
 2. **Log-Magnitude Spectrum**: Computes $S(u, v) = \log(1 + |F(u, v)|)$ and maps it to a normalized dynamic range with an `inferno` colormap.
 3. **1D Azimuthal Radial Integration**: Averages circular frequency bands from radius $r=0$ (DC component) to $r=r_{\max}$ (Nyquist frequency $\pi$), generating a 1D spectral energy profile.
-4. **Local classification** uses 474 measurements from the image pixels. The radial plot provides a visual diagnostic alongside the classifier score.
+4. **Local classification** uses 474 measurements from resized pixels, plus 915 native-scale measurements when a 256 by 256 patch fits and does not cover the entire image. The radial plot provides a visual diagnostic alongside the classifier score.
 
 ---
 
@@ -70,11 +70,21 @@ The local classifier measures directional frequency energy, block cosine coeffic
 
 Open the [live detector](https://z-eyes.web.app/) and choose an image, drop a file, or paste one from the clipboard. The result shows the classifier score alongside the Fourier spectrum, radial profile, and texture diagnostics. **Test again** analyzes the same file. **New image** opens the file picker. The eye logo returns to the upload screen.
 
-The demo presets draw canvas patterns so visitors can explore the interface. The accuracy results below come from labeled image files.
+The five sample thumbnails use original files from the [public scene test split](https://huggingface.co/datasets/julienlucas/midjourney-dalle-sd-dataset) at revision `800a266`. The waterfall and neon portrait are labeled photographs. The cat, sailing ship and car are labeled AI-generated. Choosing a sample runs the same upload and prediction flow as a personal image. The interface shows the dataset label separately.
+
+**Save result** creates a PNG in your browser with the original image and scores. The interface says **Too close to call** when the winning score is below 55%. Both scores remain visible and the backend’s binary cutoff stays at 50%.
+
+### Batch scans and history
+
+- **Batch scan** checks up to 12 images in a queue. **My scans** lists the results, compares two side by side and exports a CSV.
+- Scans stay in the open tab. **Save** keeps one in this browser's IndexedDB storage, including the image.
+- **Test compressed copies** on a result scores two JPEG exports of the image (`POST /stability`). These copies are never sent to Sightengine.
+- **Challenge** asks visitors to label the five samples before the detector does.
+- **Model lab** shows held-out test scores for the running weights (`GET /benchmark`).
 
 ### Install the web app
 
-On the first visit, choose **Install The Eyes**. Browsers that support an install prompt show their confirmation dialog. On iPhone or iPad, open the site in Safari and use **Share → Add to Home Screen**. **Not now** dismisses the invitation on that browser, and the smaller install link remains available.
+Choose **Install app** in the header or the download icon on mobile. Browsers that support an install prompt show their confirmation dialog. On iPhone or iPad, open the site in Safari and use **Share → Add to Home Screen**.
 
 The installed app opens in its own window. Image analysis requires a connection to the Render backend. When an installed app launches offline, it offers a retry link.
 
@@ -96,10 +106,10 @@ the eyes/
 ├── frontend/
 │   ├── src/
 │   │   ├── components/
-│   │   │   ├── Header.jsx                # System status bar with live telemetry
+│   │   │   ├── Header.jsx                # Navigation, theme and install controls
 │   │   │   ├── Dropzone.jsx              # Drag-and-drop / paste image zone
-│   │   │   ├── SamplePresets.jsx         # 1-click test benchmark suite
-│   │   │   ├── VerdictBadge.jsx          # Hero REAL vs AI-GENERATED verdict
+│   │   │   ├── SamplePresets.jsx         # Labeled examples for visitor uploads
+│   │   │   ├── VerdictBadge.jsx          # Model scores and optional sample label
 │   │   │   ├── ForensicMetrics.jsx       # Diagnostic numerical readouts
 │   │   │   ├── RadialProfileChart.jsx    # 1D Azimuthal radial decay chart
 │   │   │   ├── ImageComparisonSlider.jsx # Interactive split wiper slider
@@ -180,7 +190,59 @@ Open your browser at **`http://localhost:5173`**.
 
 ## Training and evaluating the local classifier
 
-The saved local detector combines gradient-boosted trees with a neural network. Training used 94,170 portrait originals and 4,515 public scene originals, plus 49,353 edited views. It gave the portrait and scene sources 70% and 30% of the training weight respectively, balancing real and generated examples within each source. Validation selected the average of the two classifiers at a fixed AI-score cutoff of 0.5. On the same 482 public validation scenes, the portrait-only run scored 47.3% and the mixed run scored 78.4%.
+### Current detector (native-detail-v3)
+
+The app uses the v2 detector when either side is below 256 pixels or the image is exactly 256 by 256. For larger inputs it extracts a central patch aligned to 8-pixel blocks without resizing. Separate gradient-boosted and neural classifiers for each data source measure fine texture and color. Logistic regression combines those four scores with the v2 score. The new neural classifiers used a fixed 12-epoch budget and reached that limit before convergence. The detail stage used 19,632 portrait and 4,515 scene originals from the existing training splits, plus 12,068 recompressed views. Logistic regression used 1,974 portrait and 482 scene validation images.
+
+| Matched evaluation | v2 | v3 |
+| --- | ---: | ---: |
+| Original portraits (4,000) | 71.90% | 71.90% |
+| Original public scenes (1,000) | 83.90% | 87.50% |
+| All originals (5,000) | 74.30% | 75.02% |
+| Scenes recompressed at JPEG quality 70 | 83.80% | 86.40% |
+| Scenes at half size | 83.60% | 85.50% |
+| Scenes converted to 256 by 256 JPEG | 70.00% | 70.00% |
+
+[Paired scores and hashes](training/detail-results.json) use fresh feature extraction for both checkpoints. This produced one fewer correct v2 scene verdict than the historical run below. On the separate 100 real BSDS300 photos the number flagged fell from 34 to 24. These benchmarks informed the choice to retain v2 for small images. They are regression checks, and performance on new high-resolution AI portraits remains uncertain. The upload service chooses the detector with `select_detector` before extracting its features. Calling the raw stack on every size bypasses that selection.
+
+After preparing the v2 candidate below, train to a separate file and compare before replacing both application checkpoints.
+
+```sh
+python -m training.train_detail --base data-set/candidate.pkl --output data-set/detail-routed.pkl --workers 2
+python -m training.evaluate --previous data-set/candidate.pkl --candidate data-set/detail-routed.pkl --with-public-scenes --photo-test data-set/BSDS300-images.tgz --output data-set/paired-check.json
+```
+
+### Portrait model (portrait-v4)
+
+When OpenCV's frontal face detector finds a face at least 128 pixels wide, the app blends a portrait score (40%) with the v3 score (60%). The portrait score averages logistic regression, an SVM and gradient-boosted trees over the same 1,389 measurements taken from the face crop. It doesn't identify people.
+
+Training used 1,400 portraits (CelebA-HQ photos, FLUX.1 Dev and SDXL) and 441 faces from the public scene training split, plus compressed copies. A first version trained on the portraits alone scored 96% on its own test set but dropped from 92.4% to 57.9% on scene faces. The blend weight is therefore the best one on validation that leaves scene faces no worse. That rule was added after seeing test scores for heavier blends, so treat the scores below as regression checks.
+
+| Test images with a detected face | v3 alone | With portrait model |
+| --- | ---: | ---: |
+| Scene faces, original (145) | 92.4% | 92.4% |
+| Scene faces, JPEG quality 78 (138) | 92.0% | 92.0% |
+| Scene faces, shrunk and compressed (115) | 90.4% | 89.6% |
+| Studio portraits, original (345) | 65.5% | 91.3% |
+| Studio portraits, JPEG quality 78 (345) | 67.2% | 90.4% |
+| Studio portraits, shrunk and compressed (338) | 71.3% | 93.8% |
+
+All studio photos come from CelebA-HQ, so that gain may not carry over to other portrait photos. On 8 BSDS300 photos with a detected face, false alarms went from 2 to 3. Compression was simulated. No labeled set of images actually sent through WhatsApp was available. [Full scores](backend/portrait-results.json).
+
+```sh
+python -m training.fetch_portraits
+python -m training.prepare_portraits
+python -m training.portrait_features
+python -m training.portrait_scenes
+python -m training.train_portraits
+python -m training.check_portraits
+```
+
+The trainer writes `portrait.pkl` and `portrait-results.json` to `data-set/modern`. Copy both to `backend` to use them. The app ignores portrait weights trained against a different `model.pkl`.
+
+### Historical base model (spectral-texture-v2)
+
+The base detector combines gradient-boosted trees with a neural network. Training used 94,170 portrait originals and 4,515 public scene originals, plus 49,353 edited views. It gave the portrait and scene sources 70% and 30% of the training weight respectively, balancing real and generated examples within each source. Validation selected the average of the two classifiers at a fixed AI-score cutoff of 0.5. On the same 482 public validation scenes, the portrait-only run scored 47.3% and the mixed run scored 78.4%.
 
 | Held-out test images | Previous accuracy | Retrained accuracy | Real images flagged as AI, previous → retrained |
 | --- | ---: | ---: | ---: |

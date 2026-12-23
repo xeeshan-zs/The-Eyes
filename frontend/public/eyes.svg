@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 52">
+  <g stroke="#171619" stroke-width="3.6" fill="white" transform="skewX(-8) translate(4 0)">
+    <ellipse cx="19" cy="26" rx="15" ry="22"/>
+    <ellipse cx="45" cy="26" rx="15" ry="22"/>
+    <g fill="#171619" stroke="none">
+      <ellipse cx="23" cy="29" rx="8.8" ry="14"/>
+      <ellipse cx="49" cy="29" rx="8.8" ry="14"/>
+    </g>
+    <g stroke="none"><circle cx="25" cy="22" r="3"/><circle cx="51" cy="22" r="3"/></g>
+  </g>
+</svg>

@@ -1,184 +1,30 @@
-import React from 'react';
-import { 
-  Cpu, 
-  Database, 
-  Layers, 
-  Sparkles, 
-  Github, 
-  Globe, 
-  ArrowLeft, 
-  Activity, 
-  Radio, 
-  ShieldCheck, 
-  Zap, 
-  Terminal,
-  ExternalLink,
-  Code2
-} from 'lucide-react';
+import { ArrowLeft, ArrowUpRight } from 'lucide-react';
+import Folder from './Folder';
 
 export default function AboutPage({ onBackToDetector }) {
-  return (
-    <div className="max-w-5xl mx-auto space-y-6 sm:space-y-8 py-2 sm:py-4">
-      {/* Top Breadcrumb / Return Button */}
-      <div className="flex items-center justify-between gap-2">
-        <button
-          onClick={onBackToDetector}
-          className="btn-brutal-yellow px-3 sm:px-4 py-2 rounded-lg text-xs font-mono font-black flex items-center gap-1.5 sm:gap-2 cursor-pointer shadow-[2px_2px_0px_#000000] sm:shadow-[3px_3px_0px_#000000] dark:shadow-[2px_2px_0px_#FFFFFF]"
-        >
-          <ArrowLeft className="w-3.5 sm:w-4 h-3.5 sm:h-4 stroke-[3]" />
-          <span>BACK TO DETECTOR</span>
-        </button>
-
-        <div className="flex items-center gap-1.5 sm:gap-2 text-[10px] sm:text-xs font-mono font-black">
-          <span className="hidden xs:inline-block px-2 sm:px-3 py-1 rounded bg-black text-white dark:bg-white dark:text-black border-2 border-black">
-            SPEC 2.5.0
-          </span>
-          <span className="px-2.5 sm:px-3 py-1 rounded bg-[#FFE600] text-black border-2 border-black shadow-[2px_2px_0px_#000000]">
-            PROJECT DOSSIER
-          </span>
-        </div>
+  return <article className="method">
+    <button className="back" onClick={onBackToDetector}><ArrowLeft/>Back to detector</button>
+    <div className="details">
+      <Folder/>
+      <h1>How it works</h1>
+      <p>The Eyes compares the texture and frequency patterns in your image with patterns it learned from labeled photos and AI-generated images.</p>
+      <h2>What does it look for?</h2>
+      <p>The detector examines your image at 128 × 128 and 256 × 256 pixels. A fast Fourier transform (FFT) reveals repeating patterns across the image. A discrete cosine transform (DCT) measures texture in small blocks. Comparing neighboring pixels adds clues about noise and fine detail.</p>
+      <h2>How does it decide?</h2>
+      <p>The base detector combines decision trees through gradient boosting and averages their score with a neural network’s score. Both models use the same 474 measurements. This is called soft voting.</p>
+      <p>When a 256 × 256 crop fits and covers only part of the image, the detector also examines that central crop at its original resolution. Four additional classifiers trained on portraits and scenes check 915 texture and color measurements. Logistic regression combines their scores with the base score.</p>
+      <p>When the detector finds a large enough face, a portrait model also checks the texture of that area and its score is blended in. It only locates a face. It doesn’t identify anyone.</p>
+      <p>An AI score of 50% or more gets the AI label. If neither score reaches 55%, the app shows “Too close to call” alongside both scores.</p>
+      <h2>Can it be wrong?</h2>
+      <p>Yes. A real photo can share patterns with generated images, especially after editing or compression. The scores describe the model’s prediction. To verify an image, check the source and look for the original file.</p>
+      <h2>Where does my image go?</h2>
+      <p>The app sends your image to the analysis server. If the optional Sightengine comparison is enabled, the server also sends the image there. Only The Eyes’ own models determine the verdict.</p>
+      <p>Your scans stay in this tab. If you save one, the image and its result are stored in this browser until you remove them.</p>
+      <p>The five samples come from a <a href="https://huggingface.co/datasets/julienlucas/midjourney-dalle-sd-dataset" target="_blank" rel="noreferrer">public test dataset</a>. You can compare the dataset label with the detector’s prediction after each scan.</p>
+      <div className="exports">
+        <a href="https://github.com/xeeshan-zs" target="_blank" rel="noreferrer">Zeeshan Sarfraz<ArrowUpRight/></a>
+        <a href="https://github.com/xeeshan-zs/The-Eyes" target="_blank" rel="noreferrer">Project on GitHub<ArrowUpRight/></a>
       </div>
-
-      {/* Hero Dossier Card */}
-      <div className="glass-brutal rounded-xl p-5 sm:p-10 relative overflow-hidden shadow-[6px_6px_0px_#000000] sm:shadow-[8px_8px_0px_#000000]">
-        <div className="max-w-3xl">
-          <div className="flex flex-wrap items-center gap-2 mb-3 sm:mb-4">
-            <span className="px-2.5 sm:px-3 py-1 rounded bg-[#00F5A0] text-black font-mono font-black text-[11px] sm:text-xs border-2 border-black shadow-[2px_2px_0px_#000000]">
-              THE EYES ARCHITECTURE
-            </span>
-            <span className="px-2.5 sm:px-3 py-1 rounded bg-white dark:bg-[#181824] text-black dark:text-white font-mono font-black text-[11px] sm:text-xs border-2 border-black dark:border-white shadow-[2px_2px_0px_#000000]">
-              SPECTRAL FORENSICS
-            </span>
-          </div>
-
-          <h1 className="text-2xl sm:text-5xl font-black font-mono tracking-tight text-black dark:text-white leading-tight">
-            How <span className="underline underline-offset-4 decoration-4 text-black dark:text-[#FFE600]">The Eyes</span> Was Built
-          </h1>
-
-          <p className="text-xs sm:text-base text-slate-800 dark:text-slate-100 font-mono mt-3 sm:mt-4 leading-relaxed font-bold">
-            The Eyes compares texture and frequency patterns to estimate whether an image is AI-generated.
-          </p>
-        </div>
-      </div>
-
-      {/* Creator Profile Section */}
-      <div className="glass-brutal-card rounded-xl p-5 sm:p-8 border-2 border-black dark:border-white shadow-[5px_5px_0px_#000000] sm:shadow-[6px_6px_0px_#000000] bg-white dark:bg-[#14141E]">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-5 sm:gap-6 pb-5 sm:pb-6 border-b-2 border-black/10 dark:border-white/20">
-          <div className="flex items-start gap-3 sm:gap-4">
-            <div className="w-13 h-13 sm:w-16 sm:h-16 rounded-xl bg-[#FFE600] border-2 border-black shadow-[3px_3px_0px_#000000] sm:shadow-[4px_4px_0px_#000000] dark:shadow-[3px_3px_0px_#FFFFFF] flex items-center justify-center font-mono font-black text-xl sm:text-2xl text-black flex-shrink-0">
-              ⚡
-            </div>
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-xl sm:text-3xl font-black font-mono text-black dark:text-white">
-                  Zeeshan Sarfraz
-                </h2>
-                <span className="text-[10px] sm:text-[11px] font-mono font-black px-2 py-0.5 rounded bg-[#00F0FF] text-black border border-black shadow-[1px_1px_0px_#000000]">
-                  CREATOR &amp; ML RESEARCHER
-                </span>
-              </div>
-              <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-300 font-mono mt-1 font-bold leading-relaxed">
-                Builder specializing in Computer Vision, Multi-Spectral Digital Forensics, and Machine Learning Systems.
-              </p>
-            </div>
-          </div>
-
-          {/* High-Affordance Interactive Links */}
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 sm:gap-3 font-mono text-xs font-black w-full sm:w-auto">
-            <a
-              href="https://github.com/xeeshan-zs"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="btn-brutal-yellow px-4 py-2.5 rounded-lg flex items-center justify-center gap-2 border-2 border-black shadow-[3px_3px_0px_#000000] hover:translate-x-[-2px] hover:translate-y-[-2px] transition-all cursor-pointer"
-            >
-              <Github className="w-4 h-4 stroke-[2.5]" />
-              <span>GITHUB PROFILE</span>
-              <ExternalLink className="w-3.5 h-3.5 stroke-[3]" />
-            </a>
-
-            <a
-              href="https://github.com/xeeshan-zs/The-Eyes"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="px-4 py-2.5 rounded-lg bg-[#00F0FF] text-black border-2 border-black font-black flex items-center justify-center gap-2 shadow-[3px_3px_0px_#000000] hover:translate-x-[-2px] hover:translate-y-[-2px] transition-all cursor-pointer"
-            >
-              <Code2 className="w-4 h-4 stroke-[2.5]" />
-              <span>OPEN REPOSITORY</span>
-              <ExternalLink className="w-3.5 h-3.5 stroke-[3]" />
-            </a>
-          </div>
-        </div>
-
-        {/* Hardware & Training Pipeline Stats - Spacious Padding */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-6">
-          <div className="p-5 sm:p-6 rounded-lg bg-[#F8F9FA] dark:bg-black border-2 border-black dark:border-white shadow-[3px_3px_0px_#000000] flex flex-col justify-between min-h-[140px]">
-            <div className="flex items-center gap-2 text-xs font-mono font-black text-[#B45309] dark:text-[#FFE600] mb-2">
-              <Database className="w-4 h-4 stroke-[3]" />
-              50 GB TRAINING DATASET
-            </div>
-            <p className="text-xs text-slate-800 dark:text-slate-200 font-mono font-bold leading-relaxed">
-              Curated across 140,000+ authentic DSLR exposures and generative diffusion samples.
-            </p>
-          </div>
-
-          <div className="p-5 sm:p-6 rounded-lg bg-[#F8F9FA] dark:bg-black border-2 border-black dark:border-white shadow-[3px_3px_0px_#000000] flex flex-col justify-between min-h-[140px]">
-            <div className="flex items-center gap-2 text-xs font-mono font-black text-[#047857] dark:text-[#00F5A0] mb-2">
-              <Cpu className="w-4 h-4 stroke-[3]" />
-              RTX 3090 GPU PIPELINE
-            </div>
-            <p className="text-xs text-slate-800 dark:text-slate-200 font-mono font-bold leading-relaxed">
-              Accelerated high-throughput 2D Fast Fourier Transform feature extraction and cross-validation.
-            </p>
-          </div>
-
-          <div className="p-5 sm:p-6 rounded-lg bg-[#F8F9FA] dark:bg-black border-2 border-black dark:border-white shadow-[3px_3px_0px_#000000] flex flex-col justify-between min-h-[140px]">
-            <div className="flex items-center gap-2 text-xs font-mono font-black text-[#0369A1] dark:text-[#00F0FF] mb-2">
-              <Sparkles className="w-4 h-4 stroke-[3]" />
-              TEXTURE ANALYSIS
-            </div>
-            <p className="text-xs text-slate-800 dark:text-slate-200 font-mono font-bold leading-relaxed">
-              Measures fine texture at multiple image sizes.
-            </p>
-          </div>
-        </div>
-      </div>
-
-      {/* Engineering Deep-Dive Grid */}
-      <div className="grid grid-cols-1 gap-6">
-        {/* Step 1: Fourier Physics */}
-        <div className="glass-brutal-card rounded-xl p-6 sm:p-7 border-2 border-black dark:border-white shadow-[6px_6px_0px_#000000] bg-white dark:bg-[#14141E] flex flex-col justify-between min-h-[280px]">
-          <div>
-            <div className="flex items-center justify-between pb-3 mb-4 border-b-2 border-black/10 dark:border-white/20">
-              <span className="text-xs font-mono font-black px-3 py-1 rounded bg-[#00F0FF] text-black border border-black shadow-[2px_2px_0px_#000000]">
-                FOURIER PHYSICS
-              </span>
-              <Radio className="w-5 h-5 text-black dark:text-white stroke-[2.5]" />
-            </div>
-
-            <h3 className="text-xl font-black font-mono text-black dark:text-white mb-2">
-              Sub-Pixel Frequency Harmonics
-            </h3>
-
-            <p className="text-xs text-slate-800 dark:text-slate-200 font-mono leading-relaxed font-bold space-y-2">
-              Natural real-world optical camera sensors obey physical Poisson-Gaussian photon noise statistics, yielding a continuous power decay slope:
-            </p>
-            
-            <div className="my-3 p-3 rounded-lg bg-black text-[#00F0FF] font-mono font-black text-xs border border-black">
-              E(r) ∝ r^(-α), where α ≈ 1.8 – 2.2
-            </div>
-
-            <p className="text-xs text-slate-800 dark:text-slate-200 font-mono leading-relaxed font-bold">
-              Generative neural networks (such as Midjourney, DALL-E 3, and Imagen) utilize deconvolutional latent upsamplers that introduce abnormal high-frequency noise shelves and periodic cross-spikes in the 2D spectrum.
-            </p>
-          </div>
-
-          <div className="mt-4 pt-3 border-t border-black/10 dark:border-white/10 text-[11px] font-mono font-bold text-slate-600 dark:text-slate-400">
-            Spectral and texture features • Scikit-learn classifier
-          </div>
-        </div>
-
-      </div>
-
     </div>
-  );
+  </article>;
 }

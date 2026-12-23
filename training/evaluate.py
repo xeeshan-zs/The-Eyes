@@ -21,8 +21,8 @@ from PIL import Image
 from sklearn.metrics import confusion_matrix, roc_auc_score
 from threadpoolctl import threadpool_limits
 
-from backend.app.feature_extractor import LEGACY_FEATURE_VERSION, extract_fingerprint
-from backend.app import feature_extractor, image_features
+from backend.app.feature_extractor import LEGACY_FEATURE_VERSION, extract_fingerprint, has_native_detail
+from backend.app import feature_extractor, image_features, native_features
 from training.data import ARCHIVE, IMAGE_EXTS, ROOT, SCENES, select_samples
 
 
@@ -72,7 +72,14 @@ def extract_case(encoded, versions):
             rgb.resize((256, 256), Image.Resampling.LANCZOS).save(buf, "JPEG", quality=80)
             with Image.open(io.BytesIO(buf.getvalue())) as common_export:
                 views["common_jpeg256"] = common_export.convert("RGB")
-    return [(cohort, label, view, path, [extract_fingerprint(img, version) for version in versions])
+
+    def pair(img):
+        if versions == [image_features.FEATURE_VERSION, native_features.VERSION]:
+            base = extract_fingerprint(img, versions[0])
+            return [base, np.concatenate((base, native_features.detail_features(img)))]
+        return [extract_fingerprint(img, version) for version in versions]
+
+    return [(cohort, label, view, path, pair(img), has_native_detail(img.size))
             for view, img in views.items()]
 
 
@@ -80,7 +87,7 @@ def test_inputs(archive_path, cases, versions, workers):
     # Evaluation matrices are independent of the fitted weights. In
     # particular, none of these matrices are read by the training job.
     digest = hashlib.sha256(str(versions).encode())
-    for module in (__file__, feature_extractor.__file__, image_features.__file__):
+    for module in (__file__, feature_extractor.__file__, image_features.__file__, native_features.__file__):
         digest.update(Path(module).read_bytes())
     with zipfile.ZipFile(archive_path) as archive:
         for case in cases:
@@ -97,17 +104,26 @@ def test_inputs(archive_path, cases, versions, workers):
             cache.parent.mkdir(parents=True, exist_ok=True)
             with tempfile.NamedTemporaryFile(dir=cache.parent, delete=False) as tmp:
                 matrices = {f"x{i}": np.stack([r[4][i] for r in rows]) for i in range(len(versions))}
-                np.savez(tmp, cohort=[r[0] for r in rows], label=[r[1] for r in rows],
+                np.savez(tmp, detail=[r[5] for r in rows], cohort=[r[0] for r in rows], label=[r[1] for r in rows],
                          view=[r[2] for r in rows], path=[r[3] for r in rows], **matrices)
             Path(tmp.name).replace(cache)
     return cache
+
+
+def predict_scores(model, x, detail):
+    scores = model.predict_proba(x)[:, list(model.classes_).index(1)]
+    compact = getattr(model, "eyes_compact_model_", None)
+    if compact is not None and np.any(~detail):
+        small = x[~detail, :compact.n_features_in_]
+        scores[~detail] = compact.predict_proba(small)[:, list(compact.classes_).index(1)]
+    return scores
 
 
 def evaluate(archive_path, cases, models, workers):
     versions = [getattr(model, "eyes_feature_version_", LEGACY_FEATURE_VERSION) for model in models]
     records = defaultdict(list)
     with np.load(test_inputs(archive_path, cases, versions, workers)) as data:
-        scores = [m.predict_proba(data[f"x{i}"])[:, list(m.classes_).index(1)] for i, m in enumerate(models)]
+        scores = [predict_scores(m, data[f"x{i}"], data["detail"]) for i, m in enumerate(models)]
         for cohort, view, path, label, pair in zip(data["cohort"], data["view"], data["path"], data["label"], zip(*scores)):
             records[cohort, view].append((path, label, pair))
     results = {}
@@ -126,6 +142,7 @@ def evaluate(archive_path, cases, models, workers):
 
 
 def check_independent_photos(path, models):
+    detail = []
     features = [[], []]
     versions = [getattr(model, "eyes_feature_version_", LEGACY_FEATURE_VERSION) for model in models]
     with tarfile.open(path, "r:gz") as archive:
@@ -133,13 +150,14 @@ def check_independent_photos(path, models):
             if not item.isfile() or "/images/test/" not in item.name or not item.name.endswith(".jpg"):
                 continue
             with archive.extractfile(item) as stream, Image.open(io.BytesIO(stream.read())) as image:
+                detail.append(has_native_detail(image.size))
                 for column, version in zip(features, versions):
                     column.append(extract_fingerprint(image, version))
     if len(features[0]) != 100:
         raise ValueError("Expected 100 BSDS300 test photos")
     report = {}
     for name, model, x in zip(("previous", "retrained"), models, features):
-        flagged = model.predict_proba(np.stack(x))[:, list(model.classes_).index(1)] >= 0.5
+        flagged = predict_scores(model, np.stack(x), np.array(detail)) >= 0.5
         report[name] = dict(count=len(x), real_flagged=int(flagged.sum()),
                             real_false_positive_rate=float(flagged.mean()))
     return report

@@ -4,18 +4,20 @@ import Dropzone from './components/Dropzone';
 import SamplePresets from './components/SamplePresets';
 import ResultDashboard from './components/ResultDashboard';
 import AboutPage from './components/AboutPage';
-import InstallInvite from './components/InstallInvite';
-import { AlertCircle, Radio, Sparkles, Shield, Github, Zap } from 'lucide-react';
+import { AlertCircle, Github, X, ArrowUpRight, Image as ImageIcon, Layers } from 'lucide-react';
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
+import { analyze, API as API_BASE_URL, LIMIT, library } from './scans';
+import Workspace from './components/Workspace';
+import ModelLab from './components/ModelLab';
+import Challenge from './components/Challenge';
 
 export default function App() {
-  const [currentView, setCurrentView] = useState('detector'); // 'detector' | 'about'
-  const [file, setFile] = useState(null);
-  const [imagePreview, setImagePreview] = useState(null);
+  const [view, setView] = useState('home');
+  const [scans, setScans] = useState([]);
+  const [selected, select] = useState(null);
+  const [batch, setBatch] = useState(false);
+  const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(null);
-  const [result, setResult] = useState(null);
   // Theme Management (Light theme default)
   const [theme, setTheme] = useState(() => {
     return localStorage.getItem('the_eyes_theme') || 'light';
@@ -34,7 +36,7 @@ export default function App() {
     setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
   };
 
-  const [loadingMessage, setLoadingMessage] = useState('Extracting 2D Fourier Harmonics...');
+  const [loadingMessage, setLoadingMessage] = useState('Checking your image…');
 
   const [status, setStatus] = useState('Starting');
   const revision = React.useRef(0);
@@ -44,7 +46,7 @@ export default function App() {
     revision.current++;
     lastCheck.current = Date.now();
     clearTimeout(retryTimer.current);
-    if (value === 'Starting' && navigator.onLine) {
+    if (value !== 'Online' && value !== 'Offline' && navigator.onLine) {
       retryTimer.current = setTimeout(() => window.dispatchEvent(new Event('detector-recheck')), 15000);
     }
     setStatus(navigator.onLine ? value : 'Offline');
@@ -60,9 +62,9 @@ export default function App() {
       try {
         const response = await fetch(`${API_BASE_URL}/health`, { cache: 'no-store', signal: controller.signal });
         const ready = response.ok && (await response.json()).model_loaded;
-        if (ticket === revision.current) report(ready ? 'Online' : 'Starting');
+        if (ticket === revision.current) report(ready ? 'Online' : 'Unavailable');
       } catch {
-        if (ticket === revision.current) report(navigator.onLine ? 'Starting' : 'Offline');
+        if (ticket === revision.current) report(navigator.onLine ? 'Unreachable' : 'Offline');
       } finally {
         clearTimeout(timer);
         if (pending === controller) pending = null;
@@ -87,197 +89,174 @@ export default function App() {
     };
   }, [report]);
 
-  const handleFileSelected = async (selectedFile) => {
-    if (!selectedFile) return;
 
-    setFile(selectedFile);
-    setError(null);
-    setResult(null);
 
-    const previewUrl = URL.createObjectURL(selectedFile);
-    setImagePreview(previewUrl);
-
-    setLoading(true);
-    setLoadingMessage('Checking your image...');
-
-    const msgTimer1 = setTimeout(() => {
-      setLoadingMessage('Still working. The detector may be starting up.');
-    }, 3500);
-
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 90000);
-    try {
-      const formData = new FormData();
-      formData.append('file', selectedFile);
-
-      const response = await fetch(`${API_BASE_URL}/predict`, {
-        method: 'POST',
-        body: formData,
-        signal: controller.signal,
-      });
-
-      if (!response.ok) {
-        if (response.status >= 500) report('Unavailable');
-        const errData = await response.json().catch(() => ({}));
-        throw new Error(errData.detail || `HTTP ${response.status}: Server analysis failed.`);
-      }
-
-      const data = await response.json();
-      report('Online');
-      setResult(data);
-      setCurrentView('detector');
-    } catch (backendErr) {
-      if (backendErr instanceof TypeError || backendErr.name === 'AbortError') report('Unreachable');
-      setError(backendErr.name === 'AbortError' ? 'The detector took too long. Try the same image again below.' : backendErr.message);
-    } finally {
-      clearTimeout(msgTimer1);
-      clearTimeout(timeoutId);
-      setLoading(false);
-    }
-  };
-
+  const active = React.useRef(null);
+  const urls = React.useRef(new Set());
   const picker = React.useRef(null);
-  const chooseImage = () => picker.current?.click();
-  useEffect(() => () => { if (imagePreview) URL.revokeObjectURL(imagePreview); }, [imagePreview]);
+  const current = scans.find(scan => scan.id === selected);
 
-  return (
-    <div className="min-h-screen bg-[#F4F4F0] dark:bg-[#050508] text-slate-900 dark:text-white flex flex-col relative selection:bg-[#FFE600] selection:text-black transition-colors duration-200">
-      {/* Background Dot Matrix */}
-      <div className="fixed inset-0 bg-brutal-grid opacity-35 pointer-events-none" />
+  const choose = () => picker.current?.click();
 
-      {/* Header */}
-      <Header
-        status={status}
-        onReset={chooseImage}
-        hasResult={!!result}
-        theme={theme}
-        onToggleTheme={toggleTheme}
-        currentView={currentView}
-        onNavigate={setCurrentView}
-      />
+  function preview(file) {
+    const url = URL.createObjectURL(file);
+    urls.current.add(url);
+    return url;
+  }
+  useEffect(() => {
+    let ignore = false;
+    const all = urls.current;
+    library('all').then(stored => {
+      if (ignore) return;
+      const local = stored.map(item => ({...item, saved:true, url:preview(item.file)}));
+      setScans(list => [...list,...local].sort((a,b) => b.time-a.time));
+    }).catch(() => { if (!ignore) setError('Browser storage is unavailable. You can still scan images in this tab.'); });
+    return () => {
+      ignore = true;
+      active.current?.abort();
+      all.forEach(url => URL.revokeObjectURL(url));
+      all.clear();
+    };
+  }, []);
 
-      <input ref={picker} type="file" accept="image/*" hidden onChange={event => {
-        const next = event.target.files?.[0];
-        event.target.value = '';
-        if (next) handleFileSelected(next);
-      }} />
+  function go(page) {
+    setError('');
+    setView(page);
+    window.scrollTo(0,0);
+  }
+  function patch(id, changes) {
+    setScans(items => items.map(row => row.id === id ? {...row,...changes} : row));
+  }
+  function open(scan) {
+    select(scan.id);
+    go('result');
+  }
+  async function bookmark(scan) {
+    patch(scan.id,{saving:true});
+    try {
+      await library(scan.saved ? 'remove' : 'save',scan);
+      patch(scan.id,{saved:!scan.saved});
+    } catch { setError('Couldn’t update device storage. Check available space and permissions.'); }
+    finally { patch(scan.id,{saving:false}); }
+  }
+  async function remove(list) {
+    try {
+      for (const item of list) {
+        if (item.saved) await library('remove',item);
+        URL.revokeObjectURL(item.url);
+        urls.current.delete(item.url);
+        setScans(items => items.filter(row => row.id !== item.id));
+      }
+    } catch { setError('Couldn’t remove the saved scan. Try again.'); }
+  }
+  function cancel() {
+    active.current?.abort();
+    setScans(items => items.map(row => row.pending ? {...row, pending:false, error:'Canceled'} : row));
+    active.current = null;
+    setLoading(false);
+    go('scans');
+  }
 
-      {/* Main Container */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-3.5 sm:py-7 z-10">
-        {/* Error Alert */}
-        {error && (
-          <div role="alert" className="mb-4 sm:mb-6 p-3 sm:p-4 rounded-xl bg-[#FF2E63] text-white border-2 border-black flex items-start justify-between gap-2.5 sm:gap-3 text-xs font-mono font-black shadow-[4px_4px_0px_#000000]">
-            <div className="flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 sm:w-5 sm:h-5 flex-shrink-0 stroke-[3]" />
-              <span className="leading-snug">{error}</span>
-            </div>
-            {file && <button type="button" onClick={() => handleFileSelected(file)} className="min-h-10 bg-[#FFE600] text-black px-3 rounded border-2 border-black focus-visible:outline focus-visible:outline-3 focus-visible:outline-white">Try again</button>}
-            <button
-              onClick={() => setError(null)}
-              className="min-h-10 bg-black text-white px-2 sm:px-2.5 rounded border-2 border-white hover:bg-white hover:text-black transition-colors flex-shrink-0 cursor-pointer text-[10px] sm:text-xs"
-            >
-              DISMISS
-            </button>
-          </div>
-        )}
+  async function start(input, sample = null, retry = null) {
+    const files = Array.isArray(input) ? input : [input];
+    if (!files.length || !files[0]) return;
+    if (active.current) return go('scans');
+    if (files.length > LIMIT) return setError('Select up to 12 images at a time.');
+    const many = files.length > 1;
+    const rows = files.map(file => ({
+      id:retry?.id ?? crypto.randomUUID(), file, url:retry?.url || preview(file),
+      time:Date.now(), sample, pending:true, error:''
+    }));
+    setScans(items => [...rows,...items.filter(r => r.id !== retry?.id)]);
+    select(rows[0].id);
+    go(many ? 'scans' : 'loading');
+    const controller = active.current = new AbortController();
+    setLoading(true);
+    for (const row of rows) {
+      if (controller.signal.aborted) return;
+      patch(row.id,{running:true});
+      setLoadingMessage('Checking your image…');
+      const slow = setTimeout(() => setLoadingMessage('Still checking. The detector may be starting up.'), 4000);
+      try {
+        const result = await analyze(row.file,controller.signal);
+        if (controller.signal.aborted) return;
+        report('Online');
+        patch(row.id,{result, pending:false, running:false});
+        if (!many) setView(page => page === 'loading' ? 'result' : page);
+      } catch (err) {
+        if (controller.signal.aborted) return;
+        if (/reach|timed out|unavailable/.test(err.message)) report('Unreachable');
+        patch(row.id,{error:err.message,pending:false,running:false});
+        if (!many) setView(page => page === 'loading' ? 'scans' : page);
+      } finally { clearTimeout(slow); }
+    }
+    active.current = null;
+    setLoading(false);
+  }
 
-        {/* View Routing */}
-        {currentView === 'about' ? (
-          <AboutPage onBackToDetector={() => setCurrentView('detector')} />
-        ) : !result ? (
-          <div className="max-w-4xl mx-auto space-y-4 sm:space-y-6 pt-1 sm:pt-2">
-            <header className="pt-3 sm:pt-5">
-              <h1 className="text-3xl sm:text-5xl font-black tracking-tight">AI image detector</h1>
-              <p className="mt-2 text-sm sm:text-base">Choose an image to see whether its patterns suggest a photograph or AI generation.</p>
-            </header>
+  useEffect(() => {
+    if (loading || !['home','scans','result'].includes(view)) return;
+    function paste(e) {
+      if (document.querySelector('dialog[open]') || e.target.closest?.('input,textarea')) return;
+      const images = Array.from(e.clipboardData?.files ?? []).filter(f => f.type.startsWith('image/'));
+      if (images.length) start(images);
+    }
+    window.addEventListener('paste',paste);
+    return () => window.removeEventListener('paste',paste);
+  }, [view,loading]);
 
-            {/* Dropzone */}
-            <Dropzone
-              onFileSelected={handleFileSelected}
-              loading={loading}
-              loadingMessage={loadingMessage}
-              currentPreview={imagePreview}
-            />
-
-            {/* Benchmark Presets */}
-            <details className="rounded-lg border-2 border-black dark:border-white bg-white dark:bg-[#14141E] p-3 sm:p-4">
-              <summary className="cursor-pointer font-bold">Try a sample image</summary>
-              <div className="mt-3">
-            <SamplePresets
-              onSelectSample={handleFileSelected}
-              disabled={loading}
-            />
-
-              </div>
-            </details>
-
-            {/* Explainer 3-Column Grid */}
-            <div className="hidden sm:grid sm:grid-cols-3 gap-4">
-              <div className="glass-brutal-card rounded-xl p-5 sm:p-6 border-2 border-black dark:border-[#00F0FF] bg-[#F0F9FF] dark:bg-[#0A141A] flex flex-col justify-between min-h-[140px]">
-                <div className="text-xs font-mono font-black text-[#0369A1] dark:text-[#00F0FF] uppercase mb-2.5 flex items-center gap-2">
-                  <Radio className="w-4 h-4 stroke-[3]" />
-                  01. 2D Fourier Matrix
-                </div>
-                <p className="text-xs text-slate-800 dark:text-white font-mono leading-relaxed font-bold">
-                  Translates spatial RGB pixels into continuous 2D frequency harmonics.
-                </p>
-              </div>
-
-              <div className="glass-brutal-card rounded-xl p-5 sm:p-6 border-2 border-black dark:border-[#00F5A0] bg-[#ECFDF5] dark:bg-[#0A1A14] flex flex-col justify-between min-h-[140px]">
-                <div className="text-xs font-mono font-black text-[#047857] dark:text-[#00F5A0] uppercase mb-2.5 flex items-center gap-2">
-                  <Shield className="w-4 h-4 stroke-[3]" />
-                  02. Azimuthal Decay
-                </div>
-                <p className="text-xs text-slate-800 dark:text-white font-mono leading-relaxed font-bold">
-                  Isolates abnormal high-frequency shelves characteristic of neural latent decoders.
-                </p>
-              </div>
-
-              <div className="glass-brutal-card rounded-xl p-5 sm:p-6 border-2 border-black dark:border-[#B066FF] bg-[#FAF5FF] dark:bg-[#140A1A] flex flex-col justify-between min-h-[140px]">
-                <div className="text-xs font-mono font-black text-[#6D28D9] dark:text-[#B066FF] uppercase mb-2.5 flex items-center gap-2">
-                  <Sparkles className="w-4 h-4 stroke-[3]" />
-                  03. Texture analysis
-                </div>
-                <p className="text-xs text-slate-800 dark:text-white font-mono leading-relaxed font-bold">
-                  The classifier combines texture and frequency patterns to score the image.
-                </p>
-              </div>
-            </div>
-          </div>
-        ) : (
-          <ResultDashboard
-            result={result}
-            originalImagePreview={imagePreview}
-            onNewImage={chooseImage}
-            onTestAgain={() => handleFileSelected(file)}
-          />
-        )}
-        <div className="mx-auto mt-6 max-w-4xl"><InstallInvite /></div>
-      </main>
-
-      {/* Footer */}
-      <footer className="border-t-2 border-black dark:border-white bg-white dark:bg-black py-4 text-center text-xs text-black dark:text-white font-mono font-black z-10 transition-colors">
-        <div className="max-w-7xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-2">
-          <div className="flex items-center gap-3">
-            <span className="font-black tracking-wide">THE EYES 2.0 • BUILT BY ZEESHAN SARFRAZ</span>
-            <button
-              onClick={() => setCurrentView('about')}
-              className="text-[#0284C7] dark:text-[#00F0FF] underline underline-offset-4 decoration-2 hover:text-black dark:hover:text-white transition-colors cursor-pointer font-black"
-            >
-              [ABOUT PROJECT]
-            </button>
-          </div>
-          <a
-            href="https://github.com/xeeshan-zs/The-Eyes"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="px-3 py-1 rounded bg-[#FFE600] text-black border-2 border-black font-mono font-black flex items-center gap-1.5 shadow-[2px_2px_0px_#000000] hover:translate-x-[-1px] hover:translate-y-[-1px] transition-all cursor-pointer"
-          >
-            <Github className="w-3.5 h-3.5" />
-            <span>github.com/xeeshan-zs/The-Eyes ↗</span>
-          </a>
-        </div>
-      </footer>
-    </div>
-  );
+  return <div className="app">
+    <Header theme={theme} onToggleTheme={toggleTheme} view={view} go={go} count={scans.length}/>
+    <input ref={picker} type="file" accept="image/*" multiple={batch || view === 'scans'} hidden onChange={event => {
+      const files = Array.from(event.target.files);
+      event.target.value = '';
+      start(files);
+    }}/>
+    <main>
+      {error && <div role="alert" className="error">
+        <AlertCircle/><span>{error}</span>
+        <button className="icon-button" aria-label="Dismiss error" onClick={() => setError('')}><X/></button>
+      </div>}
+      {loading && !['loading','scans'].includes(view) && <button className="running" onClick={() => go('scans')}>Scan in progress · View queue</button>}
+      {view === 'about' ? <AboutPage onBackToDetector={() => go('home')}/> :
+       view === 'lab' ? <ModelLab/> :
+       view === 'quiz' ? <Challenge/> :
+       view === 'scans' ? <Workspace scans={scans} open={open} remove={remove} bookmark={bookmark} choose={choose}
+          loading={loading} cancel={cancel} retry={row => start(row.file,row.sample,row)}/> :
+       view === 'result' && current?.result ?
+        <ResultDashboard key={current.id} scan={current} result={current.result} originalImagePreview={current.url}
+          sample={current.sample} onNewImage={choose} onTestAgain={() => start(current.file,current.sample)}
+          onHome={() => go('scans')} onBookmark={() => bookmark(current)} onStability={stability => {
+            patch(current.id,{stability});
+            if (current.saved) library('save',{...current,stability}).catch(() => setError('Couldn’t update the saved scan.'));
+          }} loading={loading}/> :
+        <div className="home">
+          <h1>Real or <span className="marker">AI?
+            <svg viewBox="0 0 42 42" aria-hidden="true" stroke="currentColor" strokeWidth="5" strokeLinecap="round">
+              <path d="M5 17L11 3M17 24L32 11M24 36L39 33"/>
+            </svg>
+          </span></h1>
+          <p className="intro">Check if an image is a real photo or AI-generated.</p>
+          {!loading && !['Starting', 'Online'].includes(status) &&
+            <p className="connection" role="status">{status === 'Offline'
+              ? 'You’re offline. Reconnect to analyze images.'
+              : 'The detector is unavailable. We’ll keep checking the connection.'}</p>}
+          <section className={batch ? 'tray multi' : 'tray'}>
+            {!loading && <div className="folders" role="group" aria-label="Scan mode">
+              <button aria-pressed={!batch} onClick={() => setBatch(false)}><ImageIcon/>Single image</button>
+              <button aria-pressed={batch} onClick={() => setBatch(true)}><Layers/>Batch scan</button>
+            </div>}
+            <Dropzone onFileSelected={start} onChoose={choose} loading={loading}
+              batch={batch} loadingMessage={loadingMessage} currentPreview={current?.url} onCancel={cancel}/>
+          </section>
+          {!loading && <SamplePresets onSelectSample={start}/>}
+        </div>}
+    </main>
+    <footer><div className="wrap">
+      <span className="status" role="status" data-status={status}>Detector {status === 'Starting' ? 'connecting' : status.toLowerCase()}</span>
+      <span>Built by <a href="https://github.com/xeeshan-zs" target="_blank" rel="noreferrer">Zeeshan Sarfraz</a></span>
+      <button className="footer-link" onClick={() => go('about')}>How it works</button>
+      <a href="https://github.com/xeeshan-zs/The-Eyes" target="_blank" rel="noreferrer"><Github/>GitHub<ArrowUpRight/></a>
+    </div></footer>
+  </div>;
 }

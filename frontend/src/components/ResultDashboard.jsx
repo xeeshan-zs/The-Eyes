@@ -1,214 +1,114 @@
-import React, { useState } from 'react';
-import { Eye, Activity, Crosshair, ArrowRightLeft, Sliders, LineChart, Download, Copy, Check } from 'lucide-react';
+import { saveCard, describeResult } from '../resultCard';
+import { analyze, modelName } from '../scans';
+import { useEffect, useRef, useState } from 'react';
+import { ArrowLeft, Upload, RotateCw, Crosshair, Download, Copy, Check, Bookmark, BookmarkCheck, Shrink } from 'lucide-react';
 import VerdictBadge from './VerdictBadge';
-import RadialProfileChart from './RadialProfileChart';
-import ImageComparisonSlider from './ImageComparisonSlider';
 import ForensicMetrics from './ForensicMetrics';
+import ImageComparisonSlider from './ImageComparisonSlider';
+import RadialProfileChart from './RadialProfileChart';
 
-export default function ResultDashboard({ result, originalImagePreview, onNewImage, onTestAgain }) {
-  const [activeTab, setActiveTab] = useState('dual'); // 'dual' | 'slider' | 'chart'
-  const [copied, setCopied] = useState(false);
-  const [showReticle, setShowReticle] = useState(true);
+export default function ResultDashboard({ result, originalImagePreview, onNewImage, onTestAgain, onHome, sample, scan, onBookmark, onStability, loading }) {
+  const [tab, setTab] = useState('Spectrum');
+  const [guides, setGuides] = useState(false);
+  const [saveError, setSaveError] = useState(false);
+  const [copy, setCopy] = useState('Copy JSON');
+  const [testing, setTesting] = useState(false);
+  const [testError, setTestError] = useState('');
+  const request = useRef(null);
+  useEffect(() => () => request.current?.abort(), []);
+  const { filename, diagnostics: d, fft_spectrum_image: spectrum } = result;
 
-  if (!result) return null;
+  async function download() {
+    setSaveError(false);
+    try { await saveCard(result, originalImagePreview, sample); }
+    catch { setSaveError(true); }
+  }
 
-  const isFake = result.prediction?.toLowerCase() === 'fake' || result.prediction?.toLowerCase() === 'ai';
+  async function testCompression() {
+    const controller = request.current = new AbortController();
+    setTesting(true);
+    setTestError('');
+    try {
+      const { rows } = await analyze(scan.file, controller.signal, 'stability');
+      if (!controller.signal.aborted) onStability(rows);
+    } catch (e) {
+      if (!controller.signal.aborted) setTestError(e.message);
+    } finally { if (!controller.signal.aborted) setTesting(false); }
+  }
 
-  const handleCopyJson = () => {
-    navigator.clipboard.writeText(JSON.stringify(result, null, 2));
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
+  async function copyData() {
+    try {
+      await navigator.clipboard.writeText(JSON.stringify(result, null, 2));
+      setCopy('Copied');
+    } catch { setCopy('Copy failed'); }
+    setTimeout(() => setCopy('Copy JSON'), 2400);
+  }
 
-  const handleDownloadSpectrum = () => {
-    if (!result.fft_spectrum_image) return;
-    const link = document.createElement('a');
-    link.href = result.fft_spectrum_image;
-    link.download = `fft_spectrum_${result.filename || 'image'}.png`;
-    link.click();
-  };
-
-  return (
-    <div className="space-y-6">
-      {/* 1. Hero Verdict Badge */}
-      <VerdictBadge result={result} />
-      <div className="grid grid-cols-2 gap-3 sm:flex sm:flex-wrap" aria-label="Image actions">
-        <button type="button" onClick={onNewImage} className="min-h-12 bg-[#FFE600] text-black rounded-lg border-2 border-black px-3 sm:px-6 py-3 font-black shadow-[4px_4px_0px_#000] focus-visible:outline focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-blue-600">New image</button>
-        <button type="button" onClick={onTestAgain} className="min-h-12 bg-white text-black rounded-lg border-2 border-black px-3 sm:px-6 py-3 font-bold shadow-[3px_3px_0px_#000] focus-visible:outline focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-blue-600">Test again</button>
+  return <article className="report">
+    <div className="report-links">
+      <button className="back" onClick={onHome}><ArrowLeft/>Back to my scans</button>
+      <div className="exports">
+        <button className="back" disabled={scan.saving} aria-pressed={!!scan.saved} onClick={onBookmark}>
+          {scan.saved ? <BookmarkCheck/> : <Bookmark/>}{scan.saved ? 'Saved' : 'Save scan'}</button>
+        <button className="back" onClick={download}><Download/>Save result</button>
       </div>
-      {/* 2. Forensic Metrics */}
-      <ForensicMetrics result={result} />
-
-      {/* 3. Studio Multi-Lens Container */}
-      <div className="glass-brutal rounded-xl overflow-hidden shadow-[6px_6px_0px_#000000] sm:shadow-[8px_8px_0px_#000000]">
-        {/* Toolbar */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-3.5 sm:px-5 py-3 sm:py-4 bg-white dark:bg-black border-b-2 border-black dark:border-white">
-          <p className="text-sm font-bold text-slate-800 dark:text-slate-100 sm:hidden">Explore this image</p>
-          {/* Mode Switcher Tabs */}
-          <div className="grid grid-cols-3 gap-1.5 sm:flex sm:items-center sm:gap-2.5 w-full sm:w-auto">
-            <button
-              onClick={() => setActiveTab('dual')}
-              className={`min-h-11 px-2 sm:px-4 py-2 rounded-lg text-xs font-mono font-black border-2 transition-all flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer ${
-                activeTab === 'dual'
-                  ? 'bg-[#FFE600] text-black border-black shadow-[2px_2px_0px_#000000] sm:shadow-[3px_3px_0px_#000000] dark:shadow-[2px_2px_0px_#FFFFFF]'
-                  : 'bg-white dark:bg-[#181824] text-black dark:text-white border-black dark:border-white hover:bg-[#FFE600] hover:text-black'
-              }`}
-            >
-              <Eye className="w-3.5 h-3.5 sm:w-4 sm:h-4 stroke-[3]" />
-              <span className="truncate">DUAL GRID</span>
-            </button>
-
-            <button
-              onClick={() => setActiveTab('slider')}
-              className={`min-h-11 px-2 sm:px-4 py-2 rounded-lg text-xs font-mono font-black border-2 transition-all flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer ${
-                activeTab === 'slider'
-                  ? 'bg-[#FFE600] text-black border-black shadow-[2px_2px_0px_#000000] sm:shadow-[3px_3px_0px_#000000] dark:shadow-[2px_2px_0px_#FFFFFF]'
-                  : 'bg-white dark:bg-[#181824] text-black dark:text-white border-black dark:border-white hover:bg-[#FFE600] hover:text-black'
-              }`}
-            >
-              <Sliders className="w-3.5 h-3.5 sm:w-4 sm:h-4 stroke-[3]" />
-              <span className="truncate">SPLIT</span>
-            </button>
-
-            <button
-              onClick={() => setActiveTab('chart')}
-              className={`min-h-11 px-2 sm:px-4 py-2 rounded-lg text-xs font-mono font-black border-2 transition-all flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer ${
-                activeTab === 'chart'
-                  ? 'bg-[#FFE600] text-black border-black shadow-[2px_2px_0px_#000000] sm:shadow-[3px_3px_0px_#000000] dark:shadow-[2px_2px_0px_#FFFFFF]'
-                  : 'bg-white dark:bg-[#181824] text-black dark:text-white border-black dark:border-white hover:bg-[#FFE600] hover:text-black'
-              }`}
-            >
-              <LineChart className="w-3.5 h-3.5 sm:w-4 sm:h-4 stroke-[3]" />
-              <span className="truncate">1D DECAY</span>
-            </button>
-          </div>
-
-          {/* Action Toolbar */}
-          <div className="flex items-center justify-between sm:justify-end gap-1.5 sm:gap-2.5 w-full sm:w-auto pt-1 sm:pt-0 border-t sm:border-t-0 border-black/10 dark:border-white/10">
-            <button
-              onClick={handleCopyJson}
-              className="flex-1 sm:flex-initial px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-lg bg-white dark:bg-[#181824] text-black dark:text-white border-2 border-black dark:border-white hover:bg-[#FFE600] hover:text-black hover:border-black text-xs font-mono font-black flex items-center justify-center gap-1 sm:gap-1.5 shadow-[2px_2px_0px_#000000] cursor-pointer"
-              title="Copy JSON Payload"
-            >
-              {copied ? <Check className="w-3.5 h-3.5 text-[#059669] stroke-[3]" /> : <Copy className="w-3.5 h-3.5" />}
-              <span>{copied ? 'COPIED' : 'JSON'}</span>
-            </button>
-
-            <button
-              onClick={handleDownloadSpectrum}
-              className="flex-1 sm:flex-initial px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-lg bg-white dark:bg-[#181824] text-black dark:text-white border-2 border-black dark:border-white hover:bg-[#FFE600] hover:text-black hover:border-black text-xs font-mono font-black flex items-center justify-center gap-1 sm:gap-1.5 shadow-[2px_2px_0px_#000000] cursor-pointer"
-              title="Download FFT PNG"
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span>EXPORT FFT</span>
-            </button>
-
-          </div>
-        </div>
-
-        {/* Viewport Content */}
-        <div className="p-3.5 sm:p-6">
-          {activeTab === 'slider' && (
-            <ImageComparisonSlider
-              originalImage={originalImagePreview}
-              fftImage={result.fft_spectrum_image}
-              filename={result.filename}
-            />
-          )}
-
-          {activeTab === 'dual' && (
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              {/* Left: Input Image */}
-              <div className="glass-brutal-card rounded-xl p-5 flex flex-col justify-between border-2 border-black dark:border-white shadow-[6px_6px_0px_#000000] bg-white dark:bg-[#14141E]">
-                <div className="flex items-center justify-between pb-3.5 mb-3.5 border-b-2 border-black/10 dark:border-white/20">
-                  <div className="flex items-center gap-2">
-                    <span className="px-3 py-1 rounded bg-[#00F5A0] text-black font-mono font-black text-xs border-2 border-black shadow-[2px_2px_0px_#000000] dark:shadow-[2px_2px_0px_#FFFFFF]">
-                      SPATIAL
-                    </span>
-                    <span className="text-xs font-mono font-black text-black dark:text-white uppercase tracking-wide">
-                      Pixel Domain (RGB)
-                    </span>
-                  </div>
-                  <span className="text-xs font-mono font-black text-black dark:text-white truncate max-w-[200px] bg-slate-100 dark:bg-black px-2.5 py-0.5 rounded border border-black dark:border-white/50">
-                    {result.filename || 'image.png'}
-                  </span>
-                </div>
-
-                <div className="relative aspect-square w-full rounded-lg overflow-hidden bg-black border-2 border-black dark:border-white flex items-center justify-center">
-                  <img
-                    src={originalImagePreview}
-                    alt="Uploaded image"
-                    className="w-full h-full object-contain"
-                  />
-                  <div className="absolute bottom-3 left-3 bg-black px-3 py-1.5 rounded text-xs font-mono font-black text-[#00F5A0] border-2 border-[#00F5A0] shadow-[3px_3px_0px_#000000]">
-                    RGB Matrix
-                  </div>
-                </div>
-
-                <p className="mt-4 text-xs text-slate-800 dark:text-white font-mono leading-relaxed font-bold">
-                  The uploaded image as you see it. The spectrum beside it visualizes frequency patterns calculated from these pixels.
-                </p>
-              </div>
-
-              {/* Right: FFT Spectrum */}
-              <div className="glass-brutal-card rounded-xl p-5 flex flex-col justify-between border-2 border-black dark:border-white shadow-[6px_6px_0px_#000000] bg-white dark:bg-[#14141E]">
-                <div className="flex items-center justify-between pb-3.5 mb-3.5 border-b-2 border-black/10 dark:border-white/20">
-                  <div className="flex items-center gap-2">
-                    <span className="px-3 py-1 rounded bg-[#00F0FF] text-black font-mono font-black text-xs border-2 border-black shadow-[2px_2px_0px_#000000] dark:shadow-[2px_2px_0px_#FFFFFF]">
-                      SPECTRAL
-                    </span>
-                    <span className="text-xs font-mono font-black text-black dark:text-white uppercase tracking-wide">
-                      2D FFT Magnitude Spectrum
-                    </span>
-                  </div>
-                  <button
-                    onClick={() => setShowReticle(!showReticle)}
-                    className="text-xs font-mono font-black text-black dark:text-[#FFE600] bg-slate-100 dark:bg-black px-2.5 py-1 rounded border-2 border-black dark:border-white hover:bg-[#FFE600] hover:text-black transition-colors flex items-center gap-1.5 shadow-[1px_1px_0px_#000000]"
-                  >
-                    <Crosshair className="w-4 h-4 stroke-[3]" />
-                    <span>{showReticle ? 'RETICLE: ON' : 'RETICLE: OFF'}</span>
-                  </button>
-                </div>
-
-                <div className="relative aspect-square w-full rounded-lg overflow-hidden bg-black border-2 border-black dark:border-white flex items-center justify-center">
-                  <img
-                    src={result.fft_spectrum_image}
-                    alt="Frequency spectrum calculated from the uploaded image"
-                    className="w-full h-full object-contain"
-                  />
-
-                  {/* Reticle Guides */}
-                  {showReticle && (
-                    <div className="absolute inset-0 pointer-events-none flex items-center justify-center">
-                      <div className="w-full h-[2px] bg-[#00F0FF]/50" />
-                      <div className="h-full w-[2px] bg-[#00F0FF]/50 absolute" />
-                      <div className="w-1/3 h-1/3 rounded-full border-2 border-[#00F0FF]/50 absolute" />
-                      <div className="w-2/3 h-2/3 rounded-full border-2 border-[#00F0FF]/40 absolute" />
-                      <div className="w-[95%] h-[95%] rounded-full border-2 border-dashed border-[#00F0FF]/35 absolute" />
-                    </div>
-                  )}
-
-                  <div className="absolute bottom-3 left-3 bg-black px-3 py-1.5 rounded text-xs font-mono font-black text-[#00F0FF] border-2 border-[#00F0FF] shadow-[3px_3px_0px_#000000]">
-                    Inferno Spectrum log(1+|F(u,v)|)
-                  </div>
-                </div>
-
-                <p className="mt-4 text-xs text-slate-800 dark:text-white font-mono leading-relaxed font-bold">
-                  This spectrum is calculated from the uploaded image. The cyan circles and crosshair are fixed guides; toggle them with Reticle.
-                </p>
-              </div>
-            </div>
-          )}
-
-          {activeTab === 'chart' && (
-            <RadialProfileChart
-              diagnostics={result.diagnostics}
-              isFake={isFake}
-            />
-          )}
-        </div>
-      </div>
-
     </div>
-  );
+    {saveError && <p role="alert">Couldn’t save the result. Try again in another browser.</p>}
+    <section className="verdict">
+      <div className="result-photo">
+        <img src={originalImagePreview} alt="Image analyzed"/>
+        <div><strong title={filename}>{filename}</strong><span>{d?.dimensions?.join(' × ')}</span></div>
+      </div>
+      <div className="decision">
+        <VerdictBadge result={result} sample={sample}/>
+        <div className="actions">
+          <button className="action primary" onClick={onNewImage} disabled={loading}><Upload/>New image</button>
+          <button className="action" onClick={onTestAgain} disabled={loading}><RotateCw/>Test again</button>
+        </div>
+      </div>
+    </section>
+    <section className="details">
+      <h2>Inside the image</h2>
+      {spectrum && <>
+        <div className="views" role="group" aria-label="Analysis view">
+          {['Spectrum','Compare', ...(d?.radial_profile?.length > 1 ? ['Frequency profile'] : [])].map(name =>
+            <button key={name} aria-pressed={tab === name} onClick={() => setTab(name)}>{name}</button>)}
+        </div>
+        {tab === 'Spectrum' ? <>
+          <div className="pair">
+            <figure><figcaption>Original</figcaption><img src={originalImagePreview} alt="Original"/></figure>
+            <figure>
+              <figcaption>2D FFT<button aria-pressed={guides} onClick={() => setGuides(!guides)}><Crosshair/>Guides</button></figcaption>
+              <div className="spectrum">
+                <img src={spectrum} alt="Frequency spectrum"/>
+                {guides && <svg aria-hidden="true" viewBox="-100 -100 200 200" fill="none" stroke="#9dfdff" strokeWidth=".6" strokeDasharray="3 2">
+                  <circle r="35"/><circle r="72"/><path d="M-100 0H100M0 -100V100"/>
+                </svg>}
+              </div>
+            </figure>
+          </div>
+          <p>Brighter areas show stronger repeating patterns. The center represents broad changes in brightness. Fine details appear farther out.</p>
+        </> : tab === 'Compare' ? <ImageComparisonSlider originalImage={originalImagePreview} fftImage={spectrum}/> :
+          <RadialProfileChart diagnostics={d}/>}
+      </>}
+      <ForensicMetrics result={result}/>
+      <div className="stability">
+        <h2>Does the verdict hold up?</h2>
+        <p>Messaging apps shrink and compress images. This checks two compressed copies of yours.</p>
+        {scan.stability ? <table>
+          <thead><tr><th scope="col">Copy</th><th scope="col">Verdict</th><th scope="col">AI score</th></tr></thead>
+          <tbody>{[{ ...result, dimensions: d?.dimensions }, ...scan.stability].map((row, i) => {
+            const { headline, aiScore } = describeResult(row);
+            return <tr key={i}><th scope="row">{i ? `${row.dimensions.join(' × ')}, JPEG ${row.quality}` : 'Your image'}</th><td>{headline}</td><td>{aiScore}%</td></tr>;
+          })}</tbody>
+        </table> : <button className="action" disabled={testing} onClick={testCompression}><Shrink/>{testing ? 'Checking copies…' : 'Test compressed copies'}</button>}
+        {testError && <p role="alert">{testError}</p>}
+        <p><small>Model used: {modelName(result)}</small></p>
+      </div>
+      <div className="exports">
+        {spectrum && <a href={spectrum} download={`fft_spectrum_${filename || 'image'}.png`}><Download/>Save spectrum</a>}
+        <button onClick={copyData} aria-live="polite">{copy === 'Copied' ? <Check/> : <Copy/>}{copy}</button>
+      </div>
+    </section>
+  </article>;
 }

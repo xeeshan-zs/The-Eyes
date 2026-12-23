@@ -14,12 +14,27 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from .image_features import FEATURE_VERSION, extract_image_features
+from .native_features import SIDE, VERSION as DETAIL_VERSION, detail_features
 
 
 LEGACY_FEATURE_VERSION = "radial-fft-v1"
 
 
+def has_native_detail(size):
+    # Use the detail classifier only when a complete patch fits and contains
+    # information beyond the 256x256 view already seen by the base detector.
+    return min(size) >= SIDE and max(size) > SIDE
+
+
+def select_detector(model, size):
+    if not has_native_detail(size) and hasattr(model, "eyes_compact_model_"):
+        return model.eyes_compact_model_
+    return model
+
+
 def extract_fingerprint(image: Image.Image, version: str = FEATURE_VERSION) -> np.ndarray:
+    if version == DETAIL_VERSION:
+        return np.concatenate((extract_image_features(image), detail_features(image)))
     if version == FEATURE_VERSION:
         return extract_image_features(image)
     if version == LEGACY_FEATURE_VERSION:
