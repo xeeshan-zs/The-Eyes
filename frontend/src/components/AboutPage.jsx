@@ -22,7 +22,7 @@ export default function AboutPage({ onBackToDetector }) {
       <p>Your scans stay in this tab. If you save one, the image and its result are stored in this browser until you remove them.</p>
       <p>The five samples come from a <a href="https://huggingface.co/datasets/julienlucas/midjourney-dalle-sd-dataset" target="_blank" rel="noreferrer">public test dataset</a>. You can compare the dataset label with the detector’s prediction after each scan.</p>
       <div className="exports">
-        <a href="https://github.com/xeeshan-zs" target="_blank" rel="noreferrer">Zeeshan Sarfraz<ArrowUpRight/></a>
+        <a href="https://zeeshan-sarfraz.web.app" target="_blank" rel="noreferrer">Zeeshan Sarfraz<ArrowUpRight/></a>
         <a href="https://github.com/xeeshan-zs/The-Eyes" target="_blank" rel="noreferrer">Project on GitHub<ArrowUpRight/></a>
       </div>
     </div>

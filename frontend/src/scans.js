@@ -42,6 +42,7 @@ export async function analyze(file, signal, route = 'predict') {
       throw new Error('Couldn’t read this image. Try a JPG, PNG or WebP file.');
     }
     const data = await response.json();
+    window.dispatchEvent(new Event('detector-answered'));
     if (route === 'predict' && (!['real','fake','ai'].includes(data.prediction?.toLowerCase()) ||
         !Number.isFinite(data.confidence))) throw new Error('Incomplete result. Please retry.');
     return data;

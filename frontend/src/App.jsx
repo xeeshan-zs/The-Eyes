@@ -42,9 +42,13 @@ export default function App() {
   const revision = React.useRef(0);
   const lastCheck = React.useRef(0);
   const retryTimer = React.useRef(null);
+  const online = React.useRef(false);
+  const failures = React.useRef(0);
   const report = React.useCallback(value => {
     revision.current++;
     lastCheck.current = Date.now();
+    online.current = value === 'Online';
+    if (online.current) failures.current = 0;
     clearTimeout(retryTimer.current);
     if (value !== 'Online' && value !== 'Offline' && navigator.onLine) {
       retryTimer.current = setTimeout(() => window.dispatchEvent(new Event('detector-recheck')), 15000);
@@ -64,18 +68,25 @@ export default function App() {
         const ready = response.ok && (await response.json()).model_loaded;
         if (ticket === revision.current) report(ready ? 'Online' : 'Unavailable');
       } catch {
-        if (ticket === revision.current) report(navigator.onLine ? 'Unreachable' : 'Offline');
+        if (ticket !== revision.current) return;
+        // One dropped request is common, so check again before saying the detector is down.
+        if (navigator.onLine && ++failures.current < 2) retryTimer.current = setTimeout(check, 3000);
+        else report(navigator.onLine ? 'Unreachable' : 'Offline');
       } finally {
         clearTimeout(timer);
         if (pending === controller) pending = null;
       }
     }
     const offline = () => { report('Offline'); pending?.abort(); pending = null; };
-    const online = () => { report('Starting'); check(); };
-    const resume = () => { if (Date.now() - lastCheck.current > 60000 || lastCheck.current === 0) check(); };
+    const reconnect = () => { report('Starting'); check(); };
+    // Any answer from the detector proves it is up, including scans on other pages.
+    const answered = () => report('Online');
+    // Browsers hide covered windows and check() skips them, so catch up as soon as this one is visible.
+    const resume = () => { if (!online.current || Date.now() - lastCheck.current > 60000) check(); };
     check();
     window.addEventListener('offline', offline);
-    window.addEventListener('online', online);
+    window.addEventListener('online', reconnect);
+    window.addEventListener('detector-answered', answered);
     window.addEventListener('detector-recheck', check);
     document.addEventListener('visibilitychange', resume);
     return () => {
@@ -83,7 +94,8 @@ export default function App() {
       pending?.abort();
       clearTimeout(retryTimer.current);
       window.removeEventListener('offline', offline);
-      window.removeEventListener('online', online);
+      window.removeEventListener('online', reconnect);
+      window.removeEventListener('detector-answered', answered);
       window.removeEventListener('detector-recheck', check);
       document.removeEventListener('visibilitychange', resume);
     };
@@ -180,7 +192,6 @@ export default function App() {
       try {
         const result = await analyze(row.file,controller.signal);
         if (controller.signal.aborted) return;
-        report('Online');
         patch(row.id,{result, pending:false, running:false});
         if (!many) setView(page => page === 'loading' ? 'result' : page);
       } catch (err) {
@@ -254,7 +265,7 @@ export default function App() {
     </main>
     <footer><div className="wrap">
       <span className="status" role="status" data-status={status}>Detector {status === 'Starting' ? 'connecting' : status.toLowerCase()}</span>
-      <span>Built by <a href="https://github.com/xeeshan-zs" target="_blank" rel="noreferrer">Zeeshan Sarfraz</a></span>
+      <span>Built by <a href="https://zeeshan-sarfraz.web.app" target="_blank" rel="noreferrer">Zeeshan Sarfraz</a></span>
       <button className="footer-link" onClick={() => go('about')}>How it works</button>
       <a href="https://github.com/xeeshan-zs/The-Eyes" target="_blank" rel="noreferrer"><Github/>GitHub<ArrowUpRight/></a>
     </div></footer>
