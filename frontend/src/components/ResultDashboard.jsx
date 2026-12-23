@@ -106,7 +106,7 @@ export default function ResultDashboard({ result, originalImagePreview, onNewIma
         <p><small>Model used: {modelName(result)}</small></p>
       </div>
       <div className="exports">
-        {spectrum && <a href={spectrum} download={`fft_spectrum_${filename || 'image'}.png`}><Download/>Save spectrum</a>}
+        {spectrum && <a href={spectrum} download={`fft_spectrum_${filename || 'image'}.jpg`}><Download/>Save spectrum</a>}
         <button onClick={copyData} aria-live="polite">{copy === 'Copied' ? <Check/> : <Copy/>}{copy}</button>
       </div>
     </section>

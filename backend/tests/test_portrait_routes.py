@@ -53,6 +53,15 @@ class PortraitRoutesTest(IsolatedAsyncioTestCase):
         self.assertTrue(all(.5 <= r["confidence"] <= 1 for r in rows))
         self.sightengine.assert_not_awaited()
 
+    async def test_sideways_phone_photos_are_turned_upright(self):
+        exif = Image.Exif()
+        exif[0x0112] = 6
+        stream = io.BytesIO()
+        self.image.save(stream, "JPEG", exif=exif)
+        result = (await self.client.post("/predict", files={"file": ("p.jpg", stream.getvalue(), "image/jpeg")})).json()
+        self.assertEqual(result["diagnostics"]["dimensions"], [400, 500])
+        self.assertTrue(result["fft_spectrum_image"].startswith("data:image/jpeg;base64,"))
+
     async def test_invalid_uploads_are_rejected(self):
         for route in ("/predict", "/stability"):
             bad = await self.client.post(route, files={"file": ("x.png", b"nope", "image/png")})

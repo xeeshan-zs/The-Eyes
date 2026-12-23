@@ -43,6 +43,7 @@ export default function ModelLab() {
           <tr><th scope="row">AI images</th><td>{m.ai_missed}</td><td className="right">{m.ai_correct}</td></tr>
         </tbody>
       </table>
+      <p>These tests count any AI score of 50% or more as AI. The app waits for 70% before it says so.</p>
       <p>These scores describe these test sets. New AI generators and heavily edited images can score lower.</p>
     </div>}
   </article>;

@@ -1,7 +1,7 @@
 """Feature extraction and multi-spectral diagnostics module.
 
 Provides:
-1. `generate_fft_spectrum_image`: High-res 2D FFT shifted log-magnitude spectrum (base64 PNG).
+1. `generate_fft_spectrum_image`: High-res 2D FFT shifted log-magnitude spectrum (base64 JPEG).
 2. `extract_fingerprint`: Versioned classifier features for current and legacy weights.
 3. `compute_spectral_diagnostics`: Radial power decay curve and diagnostic telemetry for UI charts.
 """
@@ -10,9 +10,7 @@ import io
 import base64
 import numpy as np
 from PIL import Image
-import matplotlib
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
+from matplotlib import colormaps
 from .image_features import FEATURE_VERSION, extract_image_features
 from .native_features import SIDE, VERSION as DETAIL_VERSION, detail_features
 
@@ -43,7 +41,7 @@ def extract_fingerprint(image: Image.Image, version: str = FEATURE_VERSION) -> n
 
 
 def generate_fft_spectrum_image(image: Image.Image, target_size: tuple[int, int] = (512, 512)) -> str:
-    """Computes the 2D FFT log-magnitude spectrum and returns an inferno colormapped base64 PNG."""
+    """Computes the 2D FFT log-magnitude spectrum and returns an inferno colormapped base64 JPEG."""
     gray_img = image.convert("L").resize(target_size, Image.Resampling.BILINEAR)
     img_array = np.asarray(gray_img, dtype=np.float32)
 
@@ -59,21 +57,11 @@ def generate_fft_spectrum_image(image: Image.Image, target_size: tuple[int, int]
     min_val, max_val = np.min(log_magnitude), np.max(log_magnitude)
     norm_spectrum = (log_magnitude - min_val) / (max_val - min_val + 1e-8)
 
-    # Dark-themed high-contrast rendering
-    fig, ax = plt.subplots(figsize=(6, 6), dpi=120)
-    fig.patch.set_facecolor("#070A0F")
-    ax.set_facecolor("#070A0F")
-    ax.imshow(norm_spectrum, cmap="inferno", interpolation="nearest")
-    ax.axis("off")
-    plt.tight_layout(pad=0)
-
+    # A JPEG is about a tenth of the PNG size, which matters on slow connections.
+    pixels = colormaps["inferno"](norm_spectrum, bytes=True)[..., :3]
     buf = io.BytesIO()
-    plt.savefig(buf, format="png", bbox_inches="tight", pad_inches=0, facecolor=fig.get_facecolor())
-    plt.close(fig)
-    buf.seek(0)
-
-    base64_str = base64.b64encode(buf.read()).decode("utf-8")
-    return f"data:image/png;base64,{base64_str}"
+    Image.fromarray(pixels).save(buf, format="JPEG", quality=80)
+    return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
 
 
 def _legacy_fingerprint(image: Image.Image) -> np.ndarray:

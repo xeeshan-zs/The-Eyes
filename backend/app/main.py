@@ -19,7 +19,7 @@ from typing import Optional, Dict, Any
 
 from fastapi import FastAPI, File, UploadFile, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from PIL import Image
+from PIL import Image, ImageOps
 import numpy as np
 import joblib
 from dotenv import load_dotenv
@@ -268,6 +268,8 @@ async def read_image(file):
         if image.width * image.height > 32_000_000:
             raise HTTPException(status_code=413, detail="Image exceeds 32 megapixels.")
         image.load()
+        # Phones store rotation separately. The face detector needs an upright image.
+        image = ImageOps.exif_transpose(image)
     except HTTPException:
         raise
     except Exception as exc:
@@ -300,7 +302,7 @@ async def predict_image(file: UploadFile = File(...)):
     try:
         image, image_bytes = await read_image(file)
 
-        # 1. 2D FFT Spectrum Image (base64 PNG)
+        # 1. 2D FFT Spectrum Image (base64 JPEG)
         fft_spectrum_base64 = generate_fft_spectrum_image(image)
 
         # 2. Multi-Spectral Diagnostics & 1D Radial Curve

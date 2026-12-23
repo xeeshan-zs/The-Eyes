@@ -1,10 +1,13 @@
+// Accusing a real photo is the worse mistake, so "AI" needs a higher score than "photo".
+export const isUnsure = ({ prediction, confidence }) => confidence < (prediction.toLowerCase() === 'real' ? .55 : .7);
+
 // Render the same scores on screen and in the downloadable result.
 export function describeResult({ prediction, confidence }) {
   const photo = prediction.toLowerCase() === 'real';
   const percent = Math.round(confidence * 1000) / 10;
   const photoScore = photo ? percent : +(100 - percent).toFixed(1);
   const aiScore = +(100 - photoScore).toFixed(1);
-  const headline = confidence < .55 ? 'Too close to call' : photo ? 'Likely a photo' : 'Likely AI-generated';
+  const headline = isUnsure({ prediction, confidence }) ? 'Not sure' : photo ? 'Likely a photo' : 'Likely AI-generated';
   return { photoScore, aiScore, headline };
 }
 

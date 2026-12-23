@@ -72,7 +72,11 @@ Open the [live detector](https://z-eyes.web.app/) and choose an image, drop a fi
 
 The five sample thumbnails use original files from the [public scene test split](https://huggingface.co/datasets/julienlucas/midjourney-dalle-sd-dataset) at revision `800a266`. The waterfall and neon portrait are labeled photographs. The cat, sailing ship and car are labeled AI-generated. Choosing a sample runs the same upload and prediction flow as a personal image. The interface shows the dataset label separately.
 
-**Save result** creates a PNG in your browser with the original image and scores. The interface says **Too close to call** when the winning score is below 55%. Both scores remain visible and the backend’s binary cutoff stays at 50%.
+**Save result** creates a PNG in your browser with the original image and scores. The interface says **Likely AI-generated** at an AI score of 70% or more, **Likely a photo** at a photo score of 55% or more, and **Not sure** in between. Both scores remain visible and the backend’s binary cutoff stays at 50%.
+
+Raising the AI bar from 55% to 70% cut real photos labeled AI from 10.2% to 6.6% of 500 scene photos and from 20.7% to 11.3% of 300 BSDS300 photos. AI images labeled AI fell from 86.6% to 77.4% of 500. The bar was chosen on these same images. BSDS300 includes 200 of its training photos, which this detector never trained on.
+
+Files over 1.5 MB are resized to 1600 pixels as JPEG quality 90 before upload. On the 271 scene test images wider or taller than that, this moved real photos flagged from 8.6% to 9.1% and AI images caught from 85.9% to 83.5% at the 50% cutoff.
 
 ### Batch scans and history
 

@@ -1,14 +1,37 @@
+import { isUnsure } from './resultCard';
+
 export const API = import.meta.env.VITE_API_URL || 'http://localhost:8000';
 export const LIMIT = 12;
+
+// Large photos take longest to upload. Verdicts barely change at 1600 pixels (see README).
+async function shrink(file) {
+  if (file.size < 1.5 * 1024 * 1024) return file;
+  try {
+    const bitmap = await createImageBitmap(file);
+    const ratio = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(bitmap.width * ratio);
+    canvas.height = Math.round(bitmap.height * ratio);
+    const context = canvas.getContext('2d');
+    context.imageSmoothingQuality = 'high';
+    context.fillStyle = '#fff';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close();
+    const blob = await new Promise(done => canvas.toBlob(done, 'image/jpeg', .9));
+    return blob && blob.size < file.size ? new File([blob], file.name, { type: blob.type }) : file;
+  } catch { return file; }
+}
 
 export async function analyze(file, signal, route = 'predict') {
   if (!file.type.startsWith('image/') || !file.size) throw new Error('Choose a non-empty image file.');
   if (file.size > 25 * 1024 * 1024) throw new Error('Choose an image under 25 MB.');
   const body = new FormData();
-  body.append('file', file);
+  body.append('file', await shrink(file));
   const controller = new AbortController();
   const cancel = () => controller.abort();
   signal.addEventListener('abort', cancel);
+  if (signal.aborted) cancel();
   const timer = setTimeout(cancel, 90000);
   try {
     const response = await fetch(API + '/' + route, { method: 'POST', body, signal: controller.signal });
@@ -64,7 +87,7 @@ export function exportCSV(scans) {
   const rows = [['Filename','Scanned (UTC)','Verdict','AI score (%)','Width','Height','Pipeline','Sample label','Base model SHA256','Portrait SHA256']];
   for (const {file, time, result:r, sample} of scans) {
     if (!r) continue;
-    rows.push([file.name,new Date(time).toISOString(),r.confidence < .55 ? 'Uncertain' :
+    rows.push([file.name,new Date(time).toISOString(),isUnsure(r) ? 'Uncertain' :
       r.prediction === 'real' ? 'Photo' : 'AI', ((r.prediction === 'real' ? 1-r.confidence : r.confidence)*100).toFixed(2),
       ...(r.diagnostics?.dimensions || ['','']),r.local_model?.feature_version,sample,
       r.local_model?.model_sha256,r.local_model?.portrait_sha256]);
